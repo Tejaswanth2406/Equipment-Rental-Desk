@@ -1,4 +1,4 @@
-﻿[project]
+[project]
 name = "equipment-rental-desk"
 version = "0.1.0"
 description = "Equipment rental management system for a community tool library"
@@ -23,6 +23,7 @@ dev = [
 [tool.ruff]
 line-length = 100
 target-version = "py312"
+extend-exclude = ["backend/migrations/versions/084a54011084_create_initial_schema.py"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]

@@ -1,4 +1,4 @@
-﻿from functools import lru_cache
+from functools import lru_cache
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -13,9 +13,7 @@ class Settings(BaseSettings):
     app_name: str = "Equipment Rental Desk API"
     environment: str = "development"
     log_level: str = "INFO"
-    database_url: str = (
-        "postgresql+psycopg://rental_user:change_me@localhost:5432/equipment_rental"
-    )
+    database_url: str = "postgresql+psycopg://rental_user:change_me@localhost:5432/equipment_rental"
 
 
 @lru_cache
