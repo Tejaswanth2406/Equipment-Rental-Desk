@@ -13,10 +13,12 @@ from app.domain.errors import (
     MemberIneligible,
     PaymentExceedsBalance,
 )
+from app.main import app
 from app.models import Item, ItemStatus, Loan, LoanStatus, Member, MemberStatus, Payment
 from app.services.maintenance import MaintenanceService
 from app.services.payments import PaymentService
 from app.services.rentals import RentalService
+from fastapi.testclient import TestClient
 from sqlalchemy import delete, event, func, or_, select, text
 from sqlalchemy.engine import Connection
 from sqlalchemy.orm import Session, sessionmaker
@@ -715,3 +717,142 @@ def test_bulk_expiration_skips_fresh_reservations(
             assert session.get(Item, item.id).status == ItemStatus.RESERVED
     finally:
         cleanup_records(session_factory, member_ids, item_ids)
+
+
+def test_concurrent_api_reservations_cannot_create_duplicate_active_loans(
+    api_concurrency_session_factory: sessionmaker[Session],
+) -> None:
+    session_factory = api_concurrency_session_factory
+    member_ids: set[UUID] = set()
+    item_ids: set[UUID] = set()
+    try:
+        with session_factory.begin() as session:
+            members = [new_member(session), new_member(session)]
+            item = new_item(session)
+            member_ids.update(member.id for member in members)
+            item_ids.add(item.id)
+
+        barrier = Barrier(2)
+        request_time = "2025-01-01T10:00:00Z"
+
+        def reserve(member_id: UUID):
+            with TestClient(app) as client:
+                barrier.wait(timeout=10)
+                return client.post(
+                    f"/api/v1/items/{item.id}/reserve",
+                    headers={"X-Test-Clock": request_time},
+                    json={"member_id": str(member_id)},
+                )
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            responses = list(executor.map(reserve, (member.id for member in members)))
+
+        assert sorted(response.status_code for response in responses) == [201, 409]
+        conflict = next(response for response in responses if response.status_code == 409)
+        assert conflict.json()["error"]["code"] == "item_unavailable"
+        with session_factory() as session:
+            assert (
+                session.scalar(
+                    select(func.count())
+                    .select_from(Loan)
+                    .where(
+                        Loan.item_id == item.id,
+                        Loan.status == LoanStatus.RESERVED,
+                    )
+                )
+                == 1
+            )
+    finally:
+        cleanup_records(session_factory, member_ids, item_ids)
+
+
+def test_concurrent_api_payments_preserve_member_balance(
+    api_concurrency_session_factory: sessionmaker[Session],
+) -> None:
+    session_factory = api_concurrency_session_factory
+    member_ids: set[UUID] = set()
+    try:
+        with session_factory.begin() as session:
+            member = new_member(session, balance=1_000)
+            member_ids.add(member.id)
+
+        barrier = Barrier(2)
+
+        def pay():
+            with TestClient(app) as client:
+                barrier.wait(timeout=10)
+                return client.post(
+                    f"/api/v1/members/{member.id}/payments",
+                    headers={"X-Test-Clock": "2025-01-01T10:00:00Z"},
+                    json={"amount_paise": 700},
+                )
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            with session_factory.begin() as session:
+                session.execute(select(Member.id).where(Member.id == member.id).with_for_update())
+                blocking_pid = postgres_backend_pid(session.connection())
+                futures = [executor.submit(pay) for _ in range(2)]
+                wait_for_lock_wait(
+                    session.connection(),
+                    blocking_pid,
+                )
+            responses = [future.result(timeout=10) for future in futures]
+
+        assert sorted(response.status_code for response in responses) == [201, 409]
+        conflict = next(response for response in responses if response.status_code == 409)
+        assert conflict.json()["error"]["code"] == "payment_exceeds_balance"
+        with session_factory() as session:
+            assert session.get(Member, member.id).fee_balance_paise == 300
+            assert (
+                session.scalar(
+                    select(func.count()).select_from(Payment).where(Payment.member_id == member.id)
+                )
+                == 1
+            )
+    finally:
+        cleanup_records(session_factory, member_ids, set())
+
+
+def test_concurrent_api_test_clocks_are_isolated(
+    api_concurrency_session_factory: sessionmaker[Session],
+) -> None:
+    session_factory = api_concurrency_session_factory
+    member_ids: set[UUID] = set()
+    requests = (
+        (
+            "2025-01-01T10:00:00+05:30",
+            datetime(2025, 1, 1, 4, 30, tzinfo=UTC),
+            "+919800000031",
+        ),
+        (
+            "2025-01-02T10:00:00-05:00",
+            datetime(2025, 1, 2, 15, 0, tzinfo=UTC),
+            "+919800000032",
+        ),
+    )
+    try:
+        barrier = Barrier(2)
+
+        def create_member(request):
+            clock_value, _, phone = request
+            with TestClient(app) as client:
+                barrier.wait(timeout=10)
+                return client.post(
+                    "/api/v1/members",
+                    headers={"X-Test-Clock": clock_value},
+                    json={"name": "Clock Isolation Member", "phone": phone},
+                )
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            responses = list(executor.map(create_member, requests))
+
+        assert all(response.status_code == 201 for response in responses)
+        returned_times = [response.json()["joined_at"] for response in responses]
+        expected_times = [instant.isoformat().replace("+00:00", "Z") for _, instant, _ in requests]
+        assert returned_times == expected_times
+        member_ids.update(UUID(response.json()["id"]) for response in responses)
+        with session_factory() as session:
+            stored_times = [session.get(Member, member_id).joined_at for member_id in member_ids]
+        assert sorted(stored_times) == sorted(instant for _, instant, _ in requests)
+    finally:
+        cleanup_records(session_factory, member_ids, set())

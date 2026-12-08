@@ -68,6 +68,32 @@ def test_reservation_and_checkout_set_consistent_states(
     assert db_session.get(Item, item.id).status == ItemStatus.CHECKED_OUT
 
 
+def test_checkout_by_item_uses_active_reservation_and_existing_checks(
+    db_session,
+    service_session_factory,
+    fixed_clock,
+) -> None:
+    owner = add_member(db_session)
+    other_member = add_member(db_session)
+    item = add_item(db_session)
+    available_item = add_item(db_session)
+    service = RentalService(service_session_factory, fixed_clock)
+
+    with pytest.raises(ItemNotFound):
+        service.checkout_item(owner.id, uuid4())
+    with pytest.raises(ItemUnavailable):
+        service.checkout_item(owner.id, available_item.id)
+
+    reservation = service.reserve(owner.id, item.id)
+    with pytest.raises(ReservationNotOwned):
+        service.checkout_item(other_member.id, item.id)
+
+    checked_out = service.checkout_item(owner.id, item.id)
+    assert checked_out.id == reservation.id
+    assert checked_out.status == LoanStatus.CHECKED_OUT
+    assert checked_out.due_at - checked_out.checked_out_at == timedelta(days=7)
+
+
 def test_expired_reservation_is_recorded_and_item_can_be_reserved_again(
     db_session,
     service_session_factory,

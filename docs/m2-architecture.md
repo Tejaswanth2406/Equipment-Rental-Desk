@@ -8,24 +8,25 @@ A community equipment rental management system that manages members, equipment i
 |---|---|---|
 | GitHub repository | https://github.com/Tejaswanth2406/Equipment-Rental-Desk | Repository created |
 | Live UI | Not available | Planned for M4–M5 |
-| API base URL | Not available | Planned for M3–M5 |
-| API documentation | Not available | Planned for M3 |
+| API base URL | Local: `http://127.0.0.1:8000/api/v1` | Hosted URL planned for M5 |
+| API documentation | Local: `/docs` and `/openapi.json` | Hosted URL planned for M5 |
 
-No hosted application or test credentials are available at the M2 stage. Authentication has not been implemented.
+No hosted application or test credentials are available. Authentication has
+not been implemented.
 
 ## 3. Tech stack
 
 | Layer | Technology | Purpose |
 |---|---|---|
 | Backend language | Python 3.12 | Business logic and backend services |
-| Backend framework | FastAPI | REST API, planned for M3 |
+| Backend framework | FastAPI | Versioned REST API |
 | Frontend | Vue 3, TypeScript, Vite | Web interface, planned for M4 |
 | Database | PostgreSQL | Persistent relational storage |
 | ORM | SQLAlchemy | Database models and transactions |
 | Migrations | Alembic | Version-controlled schema migrations |
 | Validation | Pydantic | API request and response validation |
 | Testing | pytest | Unit, service, and integration tests |
-| HTTP testing | HTTPX | Planned API-level testing |
+| HTTP testing | HTTPX | API-level tests |
 | Coverage | pytest-cov | Branch-aware test coverage |
 | Code quality | Ruff | Linting and formatting |
 | Containerization | Docker | Planned application packaging |
@@ -263,9 +264,11 @@ uv run alembic check
 
 ### Backend and frontend startup
 
-M2 implements the domain and service layers. The complete REST API and frontend workflows are not yet available.
+M2 implements the domain and service layers. M3 adds the REST API; frontend
+workflows remain for M4.
 
-The backend application startup command, frontend development command, and one-command Docker Compose startup will be documented after their respective implementation and verification in M3, M4, and M5.
+The backend startup command is documented in the root README. Frontend and
+Docker Compose commands remain for their later milestones.
 
 ## 5a. Deployment
 
@@ -384,40 +387,47 @@ The domain policies and service modules contain the business-rule implementation
 
 ### What is not covered yet
 
-- HTTP API-level tests: REST endpoints are an M3 task.
+- HTTP API-level tests: covered by `backend/tests/api/`; see the M3 API architecture doc.
 - Frontend interaction tests: UI workflows are an M4 task.
 - Browser-based end-to-end tests: frontend integration is not complete.
 - Hosted application tests: deployment is an M5 task.
 
-The coverage figures are from the M2 verification run. A final coverage report must be generated and committed before submission.
+The coverage figures above are the recorded M2 verification snapshot and do
+not include the M3 HTTP API tests. The current full-suite coverage command is
+documented in the root README.
 
 ## 7. API overview
 
-The REST API is planned for M3. No completed HTTP endpoints are claimed in the current M2 implementation.
+The M2 services are exposed through the M3 REST API. The following paths are
+relative to `/api/v1`:
 
-The following table describes the intended API surface from Problem 1:
-
-| Method | Planned path | Purpose |
+| Method | Path | Purpose |
 |---|---|---|
 | GET | `/members` | List members |
 | POST | `/members` | Create a member |
 | GET | `/members/{id}` | Retrieve member details |
-| PUT/PATCH | `/members/{id}` | Update member information or status |
+| PATCH | `/members/{id}` | Update editable member profile fields |
+| POST | `/members/{id}/suspend` | Suspend a member |
+| POST | `/members/{id}/reactivate` | Reactivate a member |
 | GET | `/items` | List and filter equipment |
 | POST | `/items` | Create an equipment item |
 | GET | `/items/{id}` | Retrieve equipment details |
-| PUT/PATCH | `/items/{id}` | Update equipment information |
+| PATCH | `/items/{id}` | Update editable item details |
 | POST | `/items/{id}/reserve` | Reserve an available item |
-| POST | `/loans/{id}/checkout` | Check out a reservation |
+| POST | `/items/{id}/checkout` | Check out the item's active reservation |
 | POST | `/loans/{id}/return` | Return a checked-out item |
 | POST | `/loans/{id}/cancel` | Cancel a reservation |
 | POST | `/members/{id}/payments` | Record a member payment |
 | GET | `/loans/overdue` | List overdue loans |
 | GET | `/members/{id}/statement` | Retrieve loans, fees, payments, and balance |
+| POST | `/items/{id}/maintenance` | Place an item under maintenance |
+| DELETE | `/items/{id}/maintenance` | Release an item from maintenance |
 
-These are proposed routes, not implemented endpoints. Request schemas, response formats, pagination, and HTTP error codes will be documented when M3 is implemented.
-
-FastAPI OpenAPI documentation will be available after the API routes are implemented.
+Reservation, checkout, and cancellation requests include the required
+`member_id` in the request body. Request schemas, response formats, pagination,
+and the HTTP error contract are documented in
+[m3-api-architecture.md](./m3-api-architecture.md). FastAPI publishes OpenAPI
+at `/openapi.json` and the interactive reference at `/docs`.
 
 ## 8. Business rules and assumptions
 
@@ -521,16 +531,13 @@ Operation-level logs are used for service observability.
 
 Sensitive member information, credentials, and database passwords must not be written to logs.
 
-### Pending API error handling
+### M3 API error handling and request logging
 
-The following will be implemented in M3:
-
-- Consistent HTTP error-response structure.
-- Validation errors mapped to appropriate client responses.
-- Domain exceptions mapped to predictable HTTP status codes.
-- Unexpected exceptions handled without exposing stack traces.
-- Request and correlation identifiers.
-- Request-level logging.
+The M3 API returns a consistent error envelope, maps request validation and
+domain errors to HTTP status codes, and returns a sanitized response for
+unexpected errors while logging the exception server-side. Request logs include
+the method, path, status, and duration. Correlation IDs are not currently
+implemented.
 
 Hosted log access is not available because deployment has not been completed.
 
@@ -544,7 +551,11 @@ The domain layer provides an injectable clock in:
 
 Tests can supply controlled timestamps to verify reservation expiry, overdue status, eligibility restrictions, and late-fee calculations without waiting for real time to pass.
 
-A reviewer-facing HTTP clock override is not yet exposed. An option such as `X-Test-Clock` will be considered during M3 and documented once implemented.
+The M3 API exposes the optional `X-Test-Clock` request header in development
+and test environments only. It accepts a timezone-aware ISO 8601 timestamp,
+normalizes it to UTC, and creates a request-scoped immutable clock. The header
+is rejected in other environments. See
+[m3-api-architecture.md](./m3-api-architecture.md) for its API behavior.
 
 ### Database preparation
 
@@ -568,6 +579,7 @@ Migrations are applied through Alembic.
 ### Documentation
 
 - `docs/m2-architecture.md` — architecture, transactions, locking, and concurrency decisions.
+- `docs/m3-api-architecture.md` — HTTP endpoints, schemas, errors, and API test-clock behavior.
 - `docs/m1-m2-business-rule-test-cases.md` — business-rule scenarios, boundary cases, and test coverage.
 
 ### Verification commands
@@ -584,24 +596,10 @@ The seed module exists in the current project, but the final reviewer-facing see
 
 ## 11. Known limitations
 
-The following items remain incomplete at M2:
-
-1. FastAPI REST endpoints and HTTP request validation.
-2. API error-response mapping and request-level logging.
-3. Vue frontend workflows for equipment and members.
-4. Frontend integration with the backend API.
-5. Reviewer-facing HTTP test-clock override.
-6. Dockerfiles and Docker Compose application startup.
-7. Hosting provider configuration and public deployment.
-8. Migration-and-seed deployment script.
-9. Hosted seed data and health endpoint.
-10. CI workflow for automated tests.
-11. API-level and browser end-to-end tests.
-12. Final committed coverage report.
-13. `SUBMISSION.md` and complete `PROMPTS.md`.
-14. Final `v1.0` tag.
-
-The current M2 verification establishes the tested domain and service behavior. It does not establish that the complete API, UI, or hosted product is finished.
+The M2 milestone established the domain and service behavior. M3 now provides
+the HTTP API, request validation, centralized error mapping, request logging,
+the development/test clock override, and HTTP API tests. The frontend,
+deployment, CI, and remaining submission deliverables are later work.
 
 ## 12. AI and third-party usage
 

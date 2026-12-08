@@ -1,15 +1,18 @@
 import logging
 from datetime import datetime, timedelta
+from typing import TypedDict
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db.session import SessionLocal
 from app.domain.clock import Clock, SystemClock
 from app.domain.errors import (
+    InvalidMonetaryAmount,
     InvalidStateTransition,
+    ItemNotFound,
     ItemUnavailable,
     LoanNotFound,
     LoanNotReturnable,
@@ -34,6 +37,13 @@ from app.services._shared import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+class ItemProfileChanges(TypedDict, total=False):
+    name: str
+    category: str
+    replacement_value_paise: int
+    condition_note: str | None
 
 
 class RentalService:
@@ -92,10 +102,74 @@ class RentalService:
         with self._session_factory.begin() as session:
             return lock_item(session, item_id)
 
-    def list_items(self) -> list[Item]:
+    def create_item(
+        self,
+        *,
+        name: str,
+        category: str,
+        replacement_value_paise: int,
+        condition_note: str | None = None,
+    ) -> Item:
+        if type(replacement_value_paise) is not int or replacement_value_paise <= 0:
+            raise InvalidMonetaryAmount(
+                "replacement value must be a positive integer number of paise"
+            )
+        item = Item(
+            name=name,
+            category=category,
+            replacement_value_paise=replacement_value_paise,
+            condition_note=condition_note,
+            status=ItemStatus.AVAILABLE,
+        )
+        with self._session_factory.begin() as session:
+            session.add(item)
+            session.flush()
+        logger.info("Item created", extra={"item_id": str(item.id)})
+        return item
+
+    def update_item(self, item_id: UUID, changes: ItemProfileChanges) -> Item:
+        unexpected = changes.keys() - {
+            "name",
+            "category",
+            "replacement_value_paise",
+            "condition_note",
+        }
+        if unexpected:
+            raise TypeError(f"Unsupported item profile fields: {sorted(unexpected)}")
+        if "replacement_value_paise" in changes:
+            replacement_value_paise = changes["replacement_value_paise"]
+            if type(replacement_value_paise) is not int or replacement_value_paise <= 0:
+                raise InvalidMonetaryAmount(
+                    "replacement value must be a positive integer number of paise"
+                )
+        with self._session_factory.begin() as session:
+            item = lock_item(session, item_id)
+            for field, value in changes.items():
+                setattr(item, field, value)
+            session.flush()
+        logger.info("Item profile updated", extra={"item_id": str(item_id)})
+        return item
+
+    def list_items(
+        self,
+        *,
+        search: str | None = None,
+        category: str | None = None,
+        available_only: bool = False,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> list[Item]:
         self.expire_reservations()
         with self._session_factory.begin() as session:
-            return list(session.scalars(select(Item).order_by(Item.name, Item.id)))
+            statement = select(Item)
+            if search:
+                statement = statement.where(Item.name.icontains(search, autoescape=True))
+            if category:
+                statement = statement.where(func.lower(Item.category) == category.lower())
+            if available_only:
+                statement = statement.where(Item.status == ItemStatus.AVAILABLE)
+            statement = statement.order_by(Item.name, Item.id).limit(limit).offset(offset)
+            return list(session.scalars(statement))
 
     def reserve(self, member_id: UUID, item_id: UUID) -> Loan:
         self.expire_item_reservation(item_id)
@@ -256,6 +330,21 @@ class RentalService:
             },
         )
         return loan
+
+    def checkout_item(self, member_id: UUID, item_id: UUID) -> Loan:
+        with self._session_factory() as session:
+            item_exists = session.scalar(select(Item.id).where(Item.id == item_id))
+            if item_exists is None:
+                raise ItemNotFound("Item does not exist")
+            loan_id = session.scalar(
+                select(Loan.id).where(
+                    Loan.item_id == item_id,
+                    Loan.status == LoanStatus.RESERVED,
+                )
+            )
+        if loan_id is None:
+            raise ItemUnavailable("Item does not have an active reservation")
+        return self.checkout(member_id, loan_id)
 
     def return_loan(self, loan_id: UUID) -> Loan:
         item_id, owner_id = self._loan_references(loan_id)
