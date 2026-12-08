@@ -1,7 +1,7 @@
 # M4 Frontend Integration Handover
 
-This document describes the existing M3 API contract for a future Vue client.
-It does not represent a completed frontend.
+This document describes the M3 API contract used by the Vue frontend. The M4
+client integrates these existing routes without changing backend contracts.
 
 ## A. Backend connection
 
@@ -22,9 +22,10 @@ CORS_ORIGINS=["http://localhost:5173","http://127.0.0.1:5173"]
 The backend rejects wildcard and path-bearing origins, disables CORS
 credentials, and allows GET, POST, PATCH, DELETE plus the `Content-Type` and
 `X-Test-Clock` request headers. Production deployments must configure their
-own exact frontend origin. A frontend can use a build-time setting such as
-`VITE_API_BASE_URL`; that variable is for the future frontend and is not read
-by the backend.
+own exact frontend origin. The Vue frontend uses the build-time
+`VITE_API_BASE_URL` setting to select the API base URL. This variable is read
+by Vite in the frontend and is not read by the backend. The local example
+configuration is provided in `frontend/.env.example`.
 
 ## B. Endpoints
 
@@ -215,3 +216,9 @@ The API has no global request-body size limit. Payment notes and item
 condition notes have no explicit length bound. List responses omit total-count
 metadata, and member statements are unpaginated; these limitations should be
 addressed before using large datasets or production traffic.
+
+The overdue response includes loan IDs but not the related member or item
+records. The frontend resolves those records using the existing individual
+member and item GET routes, deduplicating IDs and limiting lookup concurrency.
+If a lookup fails, the UI displays the corresponding ID instead of implying
+that the record does not exist.

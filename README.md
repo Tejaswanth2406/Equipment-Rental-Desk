@@ -12,6 +12,8 @@ Deployment is planned for M5; no live application is available yet.
 - Python 3.12, FastAPI, and Pydantic
 - SQLAlchemy and PostgreSQL, with Alembic migrations
 - Pytest, HTTPX, and Ruff
+- Vue 3, TypeScript, Vite, and Vue Router
+- Vitest, Vue Test Utils, and jsdom for frontend testing
 
 ## Architecture
 
@@ -29,6 +31,22 @@ queries or rental business rules. See
 [docs/m2-architecture.md](./docs/m2-architecture.md) for M2 domain and
 transaction decisions and [docs/m3-api-architecture.md](./docs/m3-api-architecture.md)
 for the API contract.
+
+### Frontend
+
+The Vue application is located in `frontend/`.
+
+- `src/api/` contains typed API clients and centralized HTTP error handling.
+- `src/components/` contains reusable UI components.
+- `src/router/` defines application navigation and lazy-loaded views.
+- `src/views/` contains dashboard, equipment, member, rental, payment, and overdue pages.
+- `src/types/` defines frontend representations of backend API data.
+- `src/utils/` contains currency, date, and status formatting helpers.
+
+The frontend communicates with the FastAPI backend through `/api/v1`.
+The API base URL is configured using `VITE_API_BASE_URL`.
+Money is represented as integer paise in API data and formatted as rupees
+for display.
 
 ## Running locally
 
@@ -59,9 +77,24 @@ The API base URL is `http://127.0.0.1:8000`; Swagger UI is at
 `http://127.0.0.1:8000/openapi.json`, and the process health check at
 `http://127.0.0.1:8000/health`.
 
+### Start the frontend
+
+Open another terminal from the project root:
+
+```powershell
+cd frontend
+npm install
+npm run dev
+```
+
+The Vite development server normally runs at `http://localhost:5173`.
+The frontend API URL can be configured in `frontend/.env` using
+`VITE_API_BASE_URL`. The frontend example configuration is in
+`frontend/.env.example`.
+
 ## 5a. Deployment
 
-Deployment configuration is outside M3 and is planned for M5.
+Deployment configuration is planned for M5. No live application is available yet.
 
 ## Running tests and coverage
 
@@ -88,6 +121,18 @@ uv run alembic heads
 uv run alembic current
 uv run alembic check
 ```
+
+### Frontend verification
+
+From the `frontend/` directory:
+
+```powershell
+npm test
+npm run build
+```
+
+The test command runs the Vitest suite. The build command runs Vue TypeScript
+checking followed by the Vite production build.
 
 ## API overview
 
@@ -162,7 +207,9 @@ must not be treated as verified identities. List responses have no total-count
 metadata, and member statements return unpaginated histories; paginate these
 contracts before using large datasets. Request note/condition text also has no
 explicit API length bound, and the application has no global request-body size
-limit. UI work and deployment remain later milestones.
+limit. Dashboard summary counts use only the first 100 records returned by
+available list endpoints because the API does not provide aggregate totals.
+Deployment remains planned for M5.
 
 ## AI and third-party usage
 
