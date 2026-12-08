@@ -15,6 +15,8 @@ def db_session() -> Iterator[Session]:
         pytest.fail("PostgreSQL integration tests require PostgreSQL")
     if engine.url.host not in {"localhost", "127.0.0.1", "::1"}:
         pytest.fail("PostgreSQL integration tests require a local database")
+    if engine.url.database != "equipment_rental":
+        pytest.fail("Rollback-safe integration tests require the local equipment_rental database")
 
     with engine.connect() as connection:
         transaction = connection.begin()
