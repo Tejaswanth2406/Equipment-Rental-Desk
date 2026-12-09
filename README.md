@@ -172,8 +172,8 @@ The repository includes deployment artifacts for **Neon** (PostgreSQL), **Render
      ```
    - `seed_database()` is idempotent (`insert-if-missing` by deterministic UUIDs) and preserves existing modified records.
 4. **Frontend (Vercel — `frontend/` + `frontend/vercel.json`):**
-   - Import the repository in Vercel with **Root Directory** `frontend`, **Framework Preset** `Vite`, **Build Command** `npm run build`, and **Output Directory** `dist`.
-   - `frontend/vercel.json` rewrites all routes to `/index.html` for Vue Router history mode.
+   - Import the repository in Vercel with **Root Directory** `frontend`. `frontend/vercel.json` explicitly selects Vite, installs from the lockfile with `npm ci`, builds with `npm run build`, and publishes `dist` as static output; it also rewrites routes to `/index.html` for Vue Router history mode.
+   - Do not configure this project as a Python/serverless function. The frontend is a static Vite build and has no Vercel runtime functions.
    - Manual environment variable in Vercel Project Settings: `VITE_API_BASE_URL=https://equipment-rental-api-tkt1.onrender.com/api/v1` (note: `.env.*` files such as `frontend/.env.production` are gitignored, so Vercel must define this variable in its dashboard so Vite embeds the Render URL at build time).
    - Ensure Render's `CORS_ORIGINS` includes `https://equipment-rental-desk-alpha.vercel.app`.
    - Before redeploying, verify in Vercel that the connected repository is `Tejaswanth2406/Equipment-Rental-Desk`, the production branch is `main`, and the root/build/output settings above match. These are dashboard settings and cannot be confirmed from this repository.
