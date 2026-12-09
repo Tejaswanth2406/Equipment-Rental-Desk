@@ -67,9 +67,13 @@ def require_member_eligibility(
 ) -> None:
     loans = active_loans_for_member(session, member.id)
     if member.status != MemberStatus.ACTIVE:
-        logger.info(
+        logger.warning(
             "Rental operation rejected",
-            extra={"operation": "member_eligibility", "reason": "suspended"},
+            extra={
+                "operation": "member_eligibility",
+                "member_id": str(member.id),
+                "reason": "suspended",
+            },
         )
         raise MemberSuspended()
 
@@ -80,7 +84,7 @@ def require_member_eligibility(
         adds_active_loan=adds_active_loan,
     )
     if reasons:
-        logger.info(
+        logger.warning(
             "Rental operation rejected",
             extra={
                 "operation": "member_eligibility",

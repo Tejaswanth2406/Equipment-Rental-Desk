@@ -1,0 +1,40 @@
+﻿# Git
+.git
+.gitignore
+
+# Environment files and secrets
+.env
+.env.*
+!.env.example
+
+# Python environments and caches
+.venv
+venv
+**/__pycache__
+**/*.py[cod]
+.pytest_cache
+.ruff_cache
+.mypy_cache
+.coverage
+htmlcov
+
+# Python tests are not needed in production images
+backend/tests
+
+# Frontend dependencies and build output
+frontend/node_modules
+frontend/dist
+
+# General build artifacts
+dist
+build
+*.log
+
+# IDE and operating system files
+.vscode
+.idea
+.DS_Store
+Thumbs.db
+
+# Documentation not needed at runtime
+docs

@@ -59,7 +59,7 @@ def seed_database() -> None:
             phone="+919876540001",
             joined_at=now - timedelta(days=180),
             status=MemberStatus.ACTIVE,
-            fee_balance_paise=0,
+            fee_balance_paise=15000,
         ),
         Member(
             id=MEMBER_IDS["rahul"],
@@ -99,7 +99,7 @@ def seed_database() -> None:
             phone="+919876540006",
             joined_at=now - timedelta(days=75),
             status=MemberStatus.ACTIVE,
-            fee_balance_paise=0,
+            fee_balance_paise=20000,
         ),
         Member(
             id=MEMBER_IDS["diya"],

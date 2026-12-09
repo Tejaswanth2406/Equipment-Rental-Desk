@@ -26,7 +26,7 @@ class PaymentService:
         note: str | None = None,
     ) -> Payment:
         if type(amount_paise) is not int or amount_paise <= 0:
-            logger.info(
+            logger.warning(
                 "Payment rejected",
                 extra={"operation": "payment", "reason": "amount must be positive paise"},
             )
@@ -36,7 +36,7 @@ class PaymentService:
             member = lock_member(session, member_id)
             paid_at = current_time(self._clock)
             if amount_paise > member.fee_balance_paise:
-                logger.info(
+                logger.warning(
                     "Payment rejected",
                     extra={
                         "operation": "payment",

@@ -177,7 +177,7 @@ class RentalService:
             with self._session_factory.begin() as session:
                 item = lock_item(session, item_id)
                 if item.status != ItemStatus.AVAILABLE:
-                    logger.info(
+                    logger.warning(
                         "Rental operation rejected",
                         extra={
                             "operation": "reserve",
@@ -274,7 +274,7 @@ class RentalService:
 
             if not expired_reservation:
                 if not is_owner:
-                    logger.info(
+                    logger.warning(
                         "Rental operation rejected",
                         extra={
                             "operation": "checkout",
@@ -286,7 +286,7 @@ class RentalService:
                 if loan.status != LoanStatus.RESERVED:
                     raise InvalidStateTransition("Only a reserved loan can be checked out")
                 if item.status != ItemStatus.RESERVED:
-                    logger.info(
+                    logger.warning(
                         "Rental operation rejected",
                         extra={
                             "operation": "checkout",
@@ -310,7 +310,7 @@ class RentalService:
                 item.status = ItemStatus.CHECKED_OUT
                 session.flush()
         if expired_reservation:
-            logger.info(
+            logger.warning(
                 "Rental operation rejected",
                 extra={
                     "operation": "checkout",
@@ -355,7 +355,7 @@ class RentalService:
             loan = lock_loan(session, loan_id)
             instant = current_time(self._clock)
             if loan.status != LoanStatus.CHECKED_OUT or loan.due_at is None:
-                logger.info(
+                logger.warning(
                     "Rental operation rejected",
                     extra={
                         "operation": "return",

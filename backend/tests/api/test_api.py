@@ -686,3 +686,75 @@ def test_settings_fail_closed_and_cors_allow_only_configured_origins(monkeypatch
     assert allowed.headers["access-control-allow-origin"] == frontend_origin
     assert allowed.headers.get("access-control-allow-credentials") != "true"
     assert "access-control-allow-origin" not in disallowed.headers
+
+
+@pytest.mark.parametrize(
+    ("input_url", "expected_url"),
+    [
+        (
+            "postgres://user:password@localhost/rental",
+            "postgresql+psycopg://user:password@localhost/rental",
+        ),
+        (
+            "postgresql://user:password@localhost/rental",
+            "postgresql+psycopg://user:password@localhost/rental",
+        ),
+        (
+            "postgresql+psycopg://user:password@localhost/rental",
+            "postgresql+psycopg://user:password@localhost/rental",
+        ),
+    ],
+)
+def test_database_url_normalization(input_url: str, expected_url: str) -> None:
+    settings = Settings(
+        _env_file=None,
+        database_url=input_url,
+    )
+
+    assert settings.database_url == expected_url
+
+
+def test_request_id_correlation_and_warning_logs_for_rule_violations(client) -> None:
+    import io
+    import json
+    import logging
+
+    from app.core.logging import StructuredJsonFormatter
+
+    health = client.get("/health")
+    assert health.status_code == 200
+    assert UUID(health.headers["X-Request-ID"])
+
+    member = client.post(
+        "/api/v1/members",
+        json={"name": "Log Correlation Member", "phone": "+919800000044"},
+    ).json()
+
+    buffer = io.StringIO()
+    handler = logging.StreamHandler(buffer)
+    handler.setFormatter(StructuredJsonFormatter())
+    app_logger = logging.getLogger("app")
+    app_logger.addHandler(handler)
+    correlation_id = "req-corr-12345"
+    try:
+        rejected = client.post(
+            f"/api/v1/members/{member['id']}/payments",
+            headers={"X-Request-ID": correlation_id},
+            json={"amount_paise": 500},
+        )
+    finally:
+        app_logger.removeHandler(handler)
+
+    assert rejected.status_code == 409
+    assert rejected.headers["X-Request-ID"] == correlation_id
+
+    log_lines = [
+        json.loads(line) for line in buffer.getvalue().splitlines() if line.strip().startswith("{")
+    ]
+    rejection_logs = [entry for entry in log_lines if entry.get("message") == "Payment rejected"]
+    assert len(rejection_logs) == 1
+    assert rejection_logs[0]["level"] == "WARNING"
+    assert rejection_logs[0]["request_id"] == correlation_id
+    assert rejection_logs[0]["member_id"] == member["id"]
+    assert rejection_logs[0]["reason"] == "amount exceeds outstanding balance"
+    assert "timestamp" in rejection_logs[0]
