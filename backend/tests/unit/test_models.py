@@ -28,6 +28,7 @@ def test_required_and_optional_fields_match_the_domain() -> None:
             "joined_at",
             "status",
             "fee_balance_paise",
+            "wallet_balance_paise",
             "created_at",
             "updated_at",
         },
@@ -54,6 +55,7 @@ def test_required_and_optional_fields_match_the_domain() -> None:
             "id",
             "member_id",
             "amount_paise",
+            "transaction_type",
             "paid_at",
             "created_at",
         },
@@ -105,7 +107,10 @@ def test_foreign_keys_reference_the_expected_tables() -> None:
 
 def test_expected_checks_and_indexes_are_declared() -> None:
     expected_checks = {
-        Member: {"ck_members_fee_balance_non_negative"},
+        Member: {
+            "ck_members_fee_balance_non_negative",
+            "ck_members_wallet_balance_non_negative",
+        },
         Item: {"ck_items_replacement_value_positive"},
         Loan: {
             "ck_loans_fee_charged_non_negative",
@@ -116,7 +121,7 @@ def test_expected_checks_and_indexes_are_declared() -> None:
             "ck_loans_return_after_checkout",
             "ck_loans_status_timestamp_consistency",
         },
-        Payment: {"ck_payments_amount_positive"},
+        Payment: {"ck_payments_amount_positive", "ck_payments_payment_type_valid"},
     }
     expected_indexes = {
         Member: {"ix_members_phone"},

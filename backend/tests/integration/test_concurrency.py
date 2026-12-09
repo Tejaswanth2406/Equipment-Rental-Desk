@@ -32,7 +32,12 @@ class FrozenClock:
         return self.value
 
 
-def new_member(session: Session, *, balance: int = 0) -> Member:
+def new_member(
+    session: Session,
+    *,
+    balance: int = 0,
+    wallet_balance: int = 0,
+) -> Member:
     member = Member(
         id=uuid4(),
         name="Concurrency Test Member",
@@ -40,6 +45,7 @@ def new_member(session: Session, *, balance: int = 0) -> Member:
         joined_at=datetime(2025, 1, 1, tzinfo=UTC),
         status=MemberStatus.ACTIVE,
         fee_balance_paise=balance,
+        wallet_balance_paise=wallet_balance,
     )
     session.add(member)
     return member
@@ -318,7 +324,7 @@ def test_concurrent_payments_cannot_overdraw_member_balance(
     item_ids: set[UUID] = set()
     try:
         with session_factory.begin() as session:
-            member = new_member(session, balance=10_000)
+            member = new_member(session, balance=10_000, wallet_balance=10_000)
             member_ids.add(member.id)
 
         clock: Clock = FrozenClock(datetime(2025, 1, 1, 10, 0, tzinfo=UTC))
@@ -336,10 +342,14 @@ def test_concurrent_payments_cannot_overdraw_member_balance(
         )
         with session_factory() as session:
             balance = session.scalar(select(Member.fee_balance_paise).where(Member.id == member.id))
+            wallet_balance = session.scalar(
+                select(Member.wallet_balance_paise).where(Member.id == member.id)
+            )
             payment_count = session.scalar(
                 select(func.count()).select_from(Payment).where(Payment.member_id == member.id)
             )
         assert balance == 4_000
+        assert wallet_balance == 4_000
         assert payment_count == 1
     finally:
         cleanup_records(session_factory, member_ids, item_ids)
@@ -659,7 +669,7 @@ def test_payment_waiting_for_member_lock_uses_post_lock_time(
     member_ids: set[UUID] = set()
     try:
         with session_factory.begin() as session:
-            member = new_member(session, balance=10_000)
+            member = new_member(session, balance=10_000, wallet_balance=10_000)
             member_ids.add(member.id)
 
         initial_time = datetime(2025, 1, 1, 10, 0, tzinfo=UTC)
@@ -773,7 +783,7 @@ def test_concurrent_api_payments_preserve_member_balance(
     member_ids: set[UUID] = set()
     try:
         with session_factory.begin() as session:
-            member = new_member(session, balance=1_000)
+            member = new_member(session, balance=1_000, wallet_balance=1_000)
             member_ids.add(member.id)
 
         barrier = Barrier(2)

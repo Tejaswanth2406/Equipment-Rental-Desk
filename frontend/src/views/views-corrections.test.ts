@@ -25,7 +25,7 @@ import {
   suspendMember,
   updateMember,
 } from '../api/members'
-import { createPayment } from '../api/payments'
+import { addWalletFunds, createPayment } from '../api/payments'
 import RentalsView from './RentalsView.vue'
 import PaymentsView from './PaymentsView.vue'
 import EquipmentView from './EquipmentView.vue'
@@ -57,7 +57,7 @@ vi.mock('../api/loans', () => ({
   returnLoan: vi.fn(),
   cancelLoan: vi.fn(),
 }))
-vi.mock('../api/payments', () => ({ createPayment: vi.fn() }))
+vi.mock('../api/payments', () => ({ addWalletFunds: vi.fn(), createPayment: vi.fn() }))
 
 const route = reactive({ params: { id: 'item-1' } })
 const routerLinkStub = {
@@ -79,6 +79,7 @@ const member = (id = 'member-1', status: 'ACTIVE' | 'SUSPENDED' = 'ACTIVE') => (
   joined_at: '2025-01-01T10:00:00Z',
   status,
   fee_balance_paise: 500,
+  wallet_balance_paise: 500,
 })
 const loan = (id: string, status: 'RESERVED' | 'CHECKED_OUT', itemId = 'item-1') => ({
   loan: {
@@ -95,8 +96,17 @@ const loan = (id: string, status: 'RESERVED' | 'CHECKED_OUT', itemId = 'item-1')
   item: item(itemId),
   overdue: false,
 })
-const statement = (memberId = 'member-1', balance = 500, status: 'ACTIVE' | 'SUSPENDED' = 'ACTIVE') => ({
-  member: { ...member(memberId, status), fee_balance_paise: balance },
+const statement = (
+  memberId = 'member-1',
+  balance = 500,
+  status: 'ACTIVE' | 'SUSPENDED' = 'ACTIVE',
+  walletBalance = 500,
+) => ({
+  member: {
+    ...member(memberId, status),
+    fee_balance_paise: balance,
+    wallet_balance_paise: walletBalance,
+  },
   loans: [],
   payments: [],
   eligibility_reasons: [],
@@ -138,6 +148,7 @@ beforeEach(() => {
     id: 'payment-1',
     member_id: 'member-1',
     amount_paise: 100,
+    transaction_type: 'FEE_PAYMENT',
     paid_at: '2025-01-01T10:00:00Z',
     note: null,
   })
@@ -278,6 +289,7 @@ describe('payment workflow', () => {
     const wrapper = mountView(PaymentsView)
     await flushPromises()
     await selectMember(wrapper)
+    await wrapper.findAll('select')[1].setValue('fee_payment')
     await wrapper.find('input[inputmode="decimal"]').setValue('3.25')
     await wrapper.find('form').trigger('submit')
     await flushPromises()
@@ -287,13 +299,30 @@ describe('payment workflow', () => {
       note: undefined,
     })
     expect(getMemberStatement).toHaveBeenCalledTimes(2)
-    expect(wrapper.text()).toContain('Payment recorded successfully.')
+    expect(wrapper.text()).toContain('Fee payment recorded successfully.')
+  })
+
+  it('adds wallet funds above ₹2,000 and refreshes the member balance', async () => {
+    const wrapper = mountView(PaymentsView)
+    await flushPromises()
+    await selectMember(wrapper)
+    await wrapper.find('input[inputmode="decimal"]').setValue('2500.00')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+
+    expect(addWalletFunds).toHaveBeenCalledExactlyOnceWith('member-1', {
+      amount_paise: 250_000,
+      note: undefined,
+    })
+    expect(createPayment).not.toHaveBeenCalled()
+    expect(wrapper.text()).toContain('Wallet funds added successfully.')
   })
 
   it('rejects invalid and excessive amounts without calling the API', async () => {
     const wrapper = mountView(PaymentsView)
     await flushPromises()
     await selectMember(wrapper)
+    await wrapper.findAll('select')[1].setValue('fee_payment')
     const amount = wrapper.find('input[inputmode="decimal"]')
     await amount.setValue('1.001')
     await wrapper.find('form').trigger('submit')
@@ -304,11 +333,27 @@ describe('payment workflow', () => {
     expect(createPayment).not.toHaveBeenCalled()
   })
 
+  it('rejects fee payments that exceed available wallet funds', async () => {
+    vi.mocked(getMemberStatement).mockResolvedValue(
+      statement('member-1', 500, 'ACTIVE', 100),
+    )
+    const wrapper = mountView(PaymentsView)
+    await flushPromises()
+    await selectMember(wrapper)
+    await wrapper.findAll('select')[1].setValue('fee_payment')
+    await wrapper.find('input[inputmode="decimal"]').setValue('2.00')
+    await wrapper.find('form').trigger('submit')
+
+    expect(wrapper.text()).toContain('Wallet balance is insufficient.')
+    expect(createPayment).not.toHaveBeenCalled()
+  })
+
   it('distinguishes a loaded zero balance from a failed statement request', async () => {
     vi.mocked(getMemberStatement).mockResolvedValue(statement('member-1', 0))
     const wrapper = mountView(PaymentsView)
     await flushPromises()
     await selectMember(wrapper)
+    await wrapper.findAll('select')[1].setValue('fee_payment')
     expect(wrapper.text()).toContain('₹0.00')
     await wrapper.find('input[inputmode="decimal"]').setValue('0.01')
     await wrapper.find('form').trigger('submit')
@@ -337,7 +382,7 @@ describe('payment workflow', () => {
     await flushPromises()
     await wrapper.find('select').setValue('member-1')
     await wrapper.find('select').setValue('member-2')
-    second.resolve(statement('member-2', 2000))
+    second.resolve(statement('member-2', 2000, 'ACTIVE', 2000))
     await flushPromises()
     first.resolve(statement('member-1', 500))
     await flushPromises()
@@ -693,9 +738,10 @@ describe('modal and payment helpers', () => {
     const wrapper = mountView(PaymentsView)
     await flushPromises()
     await wrapper.find('select').setValue('member-1')
+    await wrapper.findAll('select')[1].setValue('fee_payment')
     await flushPromises()
     expect(wrapper.text()).toContain('₹5.00')
-    await wrapper.findAll('button').find((button) => button.text() === 'Fill full balance')?.trigger('click')
+    await wrapper.findAll('button').find((button) => button.text() === 'Fill payable amount')?.trigger('click')
     expect((wrapper.find('input[inputmode="decimal"]').element as HTMLInputElement).value).toBe('5.00')
   })
 })

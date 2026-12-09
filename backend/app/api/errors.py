@@ -20,6 +20,7 @@ from app.domain.errors import (
     PaymentExceedsBalance,
     ReservationExpired,
     ReservationNotOwned,
+    WalletInsufficientFunds,
 )
 
 logger = logging.getLogger(__name__)
@@ -52,6 +53,7 @@ async def handle_domain_error(_: Request, error: DomainError) -> JSONResponse:
             MemberIneligible,
             PaymentExceedsBalance,
             ReservationExpired,
+            WalletInsufficientFunds,
         ),
     ):
         status_code = HTTPStatus.CONFLICT

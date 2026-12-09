@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { listMembers, getMemberStatement } from '../api/members'
-import { createPayment } from '../api/payments'
+import { addWalletFunds, createPayment } from '../api/payments'
 import { ApiError } from '../api/client'
 import type { Member, MemberStatement } from '../types/member'
 import LoadingState from '../components/common/LoadingState.vue'
@@ -14,6 +14,7 @@ import { formatStatus } from '../utils/status'
 const members = ref<Member[]>([])
 const statement = ref<MemberStatement | null>(null)
 const memberId = ref('')
+const transactionType = ref<'top_up' | 'fee_payment'>('top_up')
 const amount = ref('')
 const note = ref('')
 const membersLoading = ref(false)
@@ -75,12 +76,17 @@ onMounted(loadMembersList)
 watch(memberId, (id) => { void loadStatement(id) })
 
 function fillFullBalance() {
-  if (!statement.value || statement.value.member.fee_balance_paise <= 0) return
-  const fullAmount = paiseToRupees(statement.value.member.fee_balance_paise)
+  if (!statement.value) return
+  const payableAmount = Math.min(
+    statement.value.member.fee_balance_paise,
+    statement.value.member.wallet_balance_paise,
+  )
+  if (payableAmount <= 0) return
+  const fullAmount = paiseToRupees(payableAmount)
   if (fullAmount !== null) amount.value = fullAmount
 }
 
-async function submitPayment() {
+async function submitTransaction() {
   if (submitting.value) return
   error.value = ''
   success.value = ''
@@ -97,25 +103,46 @@ async function submitPayment() {
     error.value = 'Enter a positive amount with no more than two decimal places.'
     return
   }
-  if (amountPaise > statement.value.member.fee_balance_paise) {
+  if (
+    transactionType.value === 'fee_payment' &&
+    amountPaise > statement.value.member.fee_balance_paise
+  ) {
     error.value = 'Payment cannot exceed the current outstanding balance.'
+    return
+  }
+  if (
+    transactionType.value === 'fee_payment' &&
+    amountPaise > statement.value.member.wallet_balance_paise
+  ) {
+    error.value = 'Wallet balance is insufficient. Add funds before paying fees.'
     return
   }
 
   const selectedMemberId = memberId.value
   submitting.value = true
   try {
-    await createPayment(selectedMemberId, {
+    const payload = {
       amount_paise: amountPaise,
       note: note.value.trim() || undefined,
-    })
+    }
+    if (transactionType.value === 'top_up') {
+      await addWalletFunds(selectedMemberId, payload)
+    } else {
+      await createPayment(selectedMemberId, payload)
+    }
   } catch (caught) {
     submitting.value = false
-    error.value = caught instanceof ApiError ? caught.message : 'Unable to record payment.'
+    error.value = caught instanceof ApiError
+      ? caught.message
+      : transactionType.value === 'top_up'
+        ? 'Unable to add wallet funds.'
+        : 'Unable to record payment.'
     return
   }
 
-  success.value = 'Payment recorded successfully.'
+  success.value = transactionType.value === 'top_up'
+    ? 'Wallet funds added successfully.'
+    : 'Fee payment recorded successfully.'
   amount.value = ''
   note.value = ''
   statement.value = null
@@ -133,7 +160,7 @@ async function submitPayment() {
   } catch (caught) {
     if (request === statementRequest && memberId.value === selectedMemberId) {
       statementError.value = caught instanceof ApiError ? caught.message : 'Unable to refresh the member balance.'
-      error.value = `Payment was recorded, but the balance could not be refreshed: ${statementError.value}`
+      error.value = `The transaction was recorded, but the balance could not be refreshed: ${statementError.value}`
     }
   } finally {
     if (request === statementRequest) statementLoading.value = false
@@ -145,7 +172,7 @@ async function submitPayment() {
 <template>
   <div class="page">
     <div class="page-heading">
-      <div><p class="eyebrow">Accounts</p><h1>Payments</h1></div>
+      <div><p class="eyebrow">Accounts</p><h1>Wallet &amp; payments</h1></div>
       <button class="button" type="button" :disabled="membersLoading || submitting" @click="loadMembersList">
         {{ membersLoading ? 'Refreshing...' : 'Refresh' }}
       </button>
@@ -157,7 +184,7 @@ async function submitPayment() {
     <AppAlert v-if="error" type="error" :message="error" />
     <AppAlert v-if="success" type="success" :message="success" />
     <div class="panel">
-      <form class="form" @submit.prevent="submitPayment">
+      <form class="form" @submit.prevent="submitTransaction">
         <label>Member
           <select v-model="memberId" required :disabled="membersLoading || submitting">
             <option value="">Select member</option>
@@ -166,50 +193,66 @@ async function submitPayment() {
             </option>
           </select>
         </label>
+        <label>Transaction
+          <select v-model="transactionType" :disabled="submitting">
+            <option value="top_up">Add funds to wallet</option>
+            <option value="fee_payment">Pay outstanding fees from wallet</option>
+          </select>
+        </label>
         <LoadingState v-if="statementLoading" label="Loading selected member balance..." />
         <div v-else-if="memberId && statementError" class="alert-row">
           <AppAlert type="error" :message="`Unable to load member balance: ${statementError}`" />
           <button class="button small" type="button" @click="loadStatement(memberId)">Retry</button>
         </div>
-        <div v-else-if="statementLoaded && statement" class="balance-line">
-          <div>
-            <span>Outstanding balance</span>
-            <div class="row-actions balance-meta">
-              <span class="status" :class="statement.member.status.toLowerCase()">{{ formatStatus(statement.member.status) }}</span>
-              <RouterLink class="inline-action-link" :to="`/members/${statement.member.id}`">View statement</RouterLink>
+        <div v-else-if="statementLoaded && statement">
+          <div class="balance-line">
+            <div>
+              <span>Outstanding fees</span>
+              <div class="row-actions balance-meta">
+                <span class="status" :class="statement.member.status.toLowerCase()">{{ formatStatus(statement.member.status) }}</span>
+                <RouterLink class="inline-action-link" :to="`/members/${statement.member.id}`">View statement</RouterLink>
+              </div>
             </div>
-          </div>
-          <div class="row-actions">
             <strong>{{ formatCurrency(statement.member.fee_balance_paise) }}</strong>
+          </div>
+          <div class="balance-line">
+            <span>Wallet balance</span>
+            <strong>{{ formatCurrency(statement.member.wallet_balance_paise) }}</strong>
+          </div>
+          <div v-if="transactionType === 'fee_payment'" class="row-actions">
             <button
-              v-if="statement.member.fee_balance_paise > 0"
+              v-if="statement.member.fee_balance_paise > 0 && statement.member.wallet_balance_paise > 0"
               class="button small"
               type="button"
               :disabled="submitting"
               @click="fillFullBalance"
             >
-              Fill full balance
+              Fill payable amount
             </button>
           </div>
         </div>
-        <p v-if="statementLoaded && statement && statement.member.fee_balance_paise === 0" class="data-note">
-          This member currently has no outstanding balance to settle.
+        <p v-if="statementLoaded && statement && transactionType === 'fee_payment' && statement.member.wallet_balance_paise === 0" class="data-note">
+          This wallet is empty. Add funds before recording a fee payment.
+        </p>
+        <p v-else-if="statementLoaded && statement && transactionType === 'fee_payment' && statement.member.fee_balance_paise === 0" class="data-note">
+          This member currently has no outstanding fees to settle.
         </p>
         <label>Amount (₹)<input v-model="amount" inputmode="decimal" placeholder="0.00" required /></label>
         <label>Note (optional)<input v-model="note" /></label>
         <button class="button primary" type="submit" :disabled="submitting || !statementLoaded">
-          {{ submitting ? 'Recording payment...' : 'Record payment' }}
+          {{ submitting ? 'Processing...' : transactionType === 'top_up' ? 'Add funds to wallet' : 'Pay fees from wallet' }}
         </button>
       </form>
       <p class="data-note">Member list reflects the first 100 member records returned by the API.</p>
     </div>
     <article v-if="statementLoaded && statement" class="panel section-panel">
-      <h2>Payment history</h2>
-      <EmptyState v-if="!statement.payments.length" title="No payments" />
+      <h2>Wallet transaction history</h2>
+      <EmptyState v-if="!statement.payments.length" title="No transactions" />
       <div v-else class="table-wrap">
         <table>
-          <thead><tr><th>Amount</th><th>Paid at</th><th>Note</th></tr></thead>
+          <thead><tr><th>Type</th><th>Amount</th><th>Date</th><th>Note</th></tr></thead>
           <tbody><tr v-for="payment in statement.payments" :key="payment.id">
+            <td>{{ payment.transaction_type === 'WALLET_TOP_UP' ? 'Wallet top-up' : 'Fee payment' }}</td>
             <td>{{ formatCurrency(payment.amount_paise) }}</td>
             <td>{{ formatDateTime(payment.paid_at) }}</td>
             <td>{{ payment.note ?? '-' }}</td>

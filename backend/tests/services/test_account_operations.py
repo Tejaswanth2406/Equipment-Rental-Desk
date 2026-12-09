@@ -7,8 +7,9 @@ from app.domain.errors import (
     MemberIneligible,
     MemberNotFound,
     PaymentExceedsBalance,
+    WalletInsufficientFunds,
 )
-from app.models import Item, ItemStatus, Member, MemberStatus, Payment
+from app.models import Item, ItemStatus, Member, MemberStatus, Payment, PaymentType
 from app.services.members import MemberService
 from app.services.payments import PaymentService
 from sqlalchemy import func, select
@@ -65,7 +66,7 @@ def test_reactivated_member_remains_ineligible_for_balance(
 ) -> None:
     from app.services.rentals import RentalService
 
-    member = create_member(db_session, balance=10_001)
+    member = create_member(db_session, balance=250_001)
     item = Item(
         id=uuid4(),
         name="Eligibility Item",
@@ -118,6 +119,7 @@ def test_full_and_partial_payments_reconcile_with_balance(
 ) -> None:
     member = create_member(db_session, balance=1_000)
     service = PaymentService(service_session_factory)
+    top_up = service.add_wallet_funds(member.id, 1_000, "wallet funding")
 
     partial = service.record_payment(member.id, 400, "partial")
     full = service.record_payment(member.id, 600, "settlement")
@@ -125,7 +127,42 @@ def test_full_and_partial_payments_reconcile_with_balance(
     db_session.expire_all()
     assert partial.amount_paise == 400
     assert full.amount_paise == 600
+    assert top_up.transaction_type == PaymentType.WALLET_TOP_UP
+    assert partial.transaction_type == PaymentType.FEE_PAYMENT
+    assert full.transaction_type == PaymentType.FEE_PAYMENT
     assert db_session.get(Member, member.id).fee_balance_paise == 0
+    assert db_session.get(Member, member.id).wallet_balance_paise == 0
+
+
+def test_wallet_top_up_accepts_more_than_2000_rupees_without_changing_fee_balance(
+    db_session,
+    service_session_factory,
+) -> None:
+    member = create_member(db_session, balance=500)
+
+    top_up = PaymentService(service_session_factory).add_wallet_funds(member.id, 300_000)
+
+    db_session.expire_all()
+    stored = db_session.get(Member, member.id)
+    assert top_up.amount_paise == 300_000
+    assert top_up.transaction_type == PaymentType.WALLET_TOP_UP
+    assert stored.fee_balance_paise == 500
+    assert stored.wallet_balance_paise == 300_000
+
+
+def test_fee_payment_requires_sufficient_wallet_funds(
+    db_session,
+    service_session_factory,
+) -> None:
+    member = create_member(db_session, balance=1_000)
+
+    with pytest.raises(WalletInsufficientFunds):
+        PaymentService(service_session_factory).record_payment(member.id, 100)
+
+    db_session.expire_all()
+    stored = db_session.get(Member, member.id)
+    assert stored.fee_balance_paise == 1_000
+    assert stored.wallet_balance_paise == 0
 
 
 def test_payment_is_rejected_when_member_has_no_balance(
@@ -143,3 +180,17 @@ def test_payment_for_unknown_member_is_rejected(service_session_factory) -> None
 
     with pytest.raises(MemberNotFound):
         PaymentService(service_session_factory).record_payment(uuid4(), 1)
+
+
+def test_wallet_top_up_rejects_nonpositive_or_out_of_range_amount(
+    db_session,
+    service_session_factory,
+) -> None:
+    member = create_member(db_session)
+    service = PaymentService(service_session_factory)
+
+    for amount in (0, -1, 9_007_199_254_740_992):
+        with pytest.raises(InvalidMonetaryAmount):
+            service.add_wallet_funds(member.id, amount)
+
+    assert db_session.get(Member, member.id).wallet_balance_paise == 0

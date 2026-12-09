@@ -1,10 +1,11 @@
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import BigInteger, CheckConstraint, DateTime, ForeignKey, Text, func
+from sqlalchemy import BigInteger, CheckConstraint, DateTime, Enum, ForeignKey, Text, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
+from app.models.enums import PaymentType
 
 
 class Payment(Base):
@@ -31,6 +32,20 @@ class Payment(Base):
     amount_paise: Mapped[int] = mapped_column(
         BigInteger,
         nullable=False,
+    )
+
+    transaction_type: Mapped[PaymentType] = mapped_column(
+        Enum(
+            PaymentType,
+            native_enum=False,
+            create_constraint=True,
+            values_callable=lambda enum_type: [member.value for member in enum_type],
+            name="payment_type_valid",
+            length=20,
+        ),
+        nullable=False,
+        default=PaymentType.FEE_PAYMENT,
+        server_default=PaymentType.FEE_PAYMENT.value,
     )
 
     paid_at: Mapped[datetime] = mapped_column(

@@ -11,7 +11,8 @@ from pydantic import (
     model_validator,
 )
 
-from app.models import ItemStatus, LoanStatus, MemberStatus
+from app.domain.policies import MAX_SAFE_PAISE
+from app.models import ItemStatus, LoanStatus, MemberStatus, PaymentType
 
 MemberName = Annotated[
     str,
@@ -34,7 +35,7 @@ ItemCategory = Annotated[
     str,
     StringConstraints(strip_whitespace=True, min_length=1, max_length=80),
 ]
-PositivePaise = Annotated[StrictInt, Field(gt=0)]
+PositivePaise = Annotated[StrictInt, Field(gt=0, le=MAX_SAFE_PAISE)]
 
 
 class RequestModel(BaseModel):
@@ -103,6 +104,11 @@ class PaymentCreate(RequestModel):
     note: str | None = None
 
 
+class WalletTopUpCreate(RequestModel):
+    amount_paise: PositivePaise
+    note: str | None = None
+
+
 class MemberRead(ResponseModel):
     id: UUID
     name: str
@@ -110,6 +116,7 @@ class MemberRead(ResponseModel):
     joined_at: datetime
     status: MemberStatus
     fee_balance_paise: int
+    wallet_balance_paise: int
 
 
 class ItemRead(ResponseModel):
@@ -137,6 +144,7 @@ class PaymentRead(ResponseModel):
     id: UUID
     member_id: UUID
     amount_paise: int
+    transaction_type: PaymentType
     paid_at: datetime
     note: str | None
 

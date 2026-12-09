@@ -74,16 +74,16 @@ The PostgreSQL schema is managed by Alembic (`backend/migrations/`) and consists
 
 | Table | Responsibility | Key constraints & indexes |
 |---|---|---|
-| `members` | Member contact info, status (`ACTIVE` / `SUSPENDED`), running `fee_balance_paise` | `fee_balance_paise >= 0`, `ix_members_phone` |
+| `members` | Member contact info, status (`ACTIVE` / `SUSPENDED`), outstanding `fee_balance_paise`, and spendable `wallet_balance_paise` | Both balances are nonnegative; `ix_members_phone` |
 | `items` | Equipment details, `replacement_value_paise`, `condition_note`, lifecycle `status` | `replacement_value_paise > 0`, `ix_items_category`, `ix_items_status` |
 | `loans` | Reservations, checkouts, due dates, returns, and `fee_charged_paise` | `fee_charged_paise >= 0`, timestamp order & status consistency checks, partial unique index `uq_loans_active_item` on `item_id` where `status IN ('RESERVED', 'CHECKED_OUT')` |
-| `payments` | Payments applied against member balances (`amount_paise`, `paid_at`, `note`) | `amount_paise > 0`, `ix_payments_member_id` |
+| `payments` | Wallet transactions (`WALLET_TOP_UP` or `FEE_PAYMENT`, `amount_paise`, `paid_at`, `note`) | Positive amounts and a constrained transaction type; `ix_payments_member_id` |
 
 Relationships: a member can have many loans and many payments (`ondelete="RESTRICT"`), an item can have many historical loans (`ondelete="RESTRICT"`), and at most one active (`RESERVED` or `CHECKED_OUT`) loan per item is enforced at the database level.
 
 ### Where the business rules live and why
 
-Pure, time- and money-sensitive calculations (reservation 48-hour expiry, IST calendar-day late fee rounding and caps, 14-day overdue blocking, ₹100 balance threshold, 3-active-loan limit, and allowed item state transitions) live in `backend/app/domain/policies.py` with typed exceptions in `backend/app/domain/errors.py`. Transactional orchestration and row-level locking (`SELECT ... FOR UPDATE`) live in `backend/app/services/`. Keeping rules in `domain/` and `services/` instead of FastAPI routers or Vue components makes them testable without HTTP and prevents UI-only bypasses.
+Pure, time- and money-sensitive calculations (reservation 48-hour expiry, IST calendar-day late fee rounding and caps, 14-day overdue blocking, ₹100 outstanding-balance threshold, 3-active-loan limit, and allowed item state transitions) live in `backend/app/domain/policies.py` with typed exceptions in `backend/app/domain/errors.py`. Transactional wallet top-ups and fee payments are performed under a member row lock in `backend/app/services/payments.py`; payments require both sufficient wallet funds and an outstanding fee balance. Keeping rules in `domain/` and `services/` instead of FastAPI routers or Vue components makes them testable without HTTP and prevents UI-only bypasses.
 
 ---
 
@@ -200,7 +200,7 @@ uv run python backend\tests\prepare_concurrency_database.py
 ### Commands
 
 ```powershell
-# Run all backend tests (119 tests)
+# Run all backend tests (123 tests)
 uv run pytest backend/tests -q
 
 # Run backend tests with branch-aware coverage (saved in coverage.txt)
@@ -218,21 +218,21 @@ npm run build
 
 ### Coverage summary (from `coverage.txt`)
 
-- **Backend overall:** **95%** (1,088 statements, 37 missed; 202 branches, 24 partial; **119 passed**).
+- **Backend overall:** **95%** (1,126 statements, 39 missed; 208 branches, 25 partial; **123 passed**).
 - **Business-rules layer (`domain/` + `services/`):**
   - `backend/app/domain/policies.py`: **99%**
   - `backend/app/domain/errors.py`: **100%**
   - `backend/app/domain/clock.py`: **100%**
-  - `backend/app/services/payments.py`: **100%**
+  - `backend/app/services/payments.py`: **95%**
   - `backend/app/services/members.py`: **98%**
   - `backend/app/services/maintenance.py`: **94%**
   - `backend/app/services/rentals.py`: **89%**
   - `backend/app/services/_shared.py`: **78%**
-- **Frontend:** **47 passed** across 6 Vitest test files (`npm test`).
+- **Frontend:** **49 passed** across 6 Vitest test files (`npm test`).
 
 ### What is covered vs. deliberately uncovered
 
-- **Covered:** All 7 business rules and boundary values (47h59m vs 48h00m/48h01m, 7-day due date, IST calendar-day late fee, ₹200 and replacement-value caps, ₹100.00 vs ₹100.01 balance, 14-day overdue threshold, 3-active-loan limit, payment <= balance), DB check constraints and partial unique index, multi-threaded PostgreSQL locking/deadlock avoidance, idempotent seeding, API validation/error envelopes, `X-Request-ID` correlation, and frontend component flows.
+- **Covered:** All 7 business rules and boundary values (47h59m vs 48h00m/48h01m, 7-day due date, IST calendar-day late fee, ₹200 and replacement-value caps, ₹100.00 vs ₹100.01 balance, 14-day overdue threshold, 3-active-loan limit, wallet top-ups and wallet-funded fee payments), DB check constraints and partial unique index, multi-threaded PostgreSQL locking/deadlock avoidance, idempotent seeding, API validation/error envelopes, `X-Request-ID` correlation, and frontend component flows.
 - **Deliberately not covered:** Defensive corrupt-state guards in `services/rentals.py` / `services/maintenance.py` (reachable only if DB invariants were violated externally), fallback `IntegrityError` re-raise paths in `services/_shared.py`, the `if __name__ == "__main__":` CLI guard in `seed.py`, and live browser-to-Docker E2E automation (tested manually against Docker Compose).
 
 ---
@@ -251,6 +251,7 @@ All business endpoints are prefixed with `/api/v1`. Interactive Swagger UI is se
 | `POST` | `/api/v1/members/{member_id}/suspend` | Suspend a member | `404` |
 | `POST` | `/api/v1/members/{member_id}/reactivate` | Reactivate a member | `404` |
 | `GET` | `/api/v1/members/{member_id}/statement` | Loans, fees, payments, balance, eligibility reasons | `404` |
+| `POST` | `/api/v1/members/{member_id}/wallet/top-ups` | Staff adds funds to a member wallet | `404`, `422` (`invalid_monetary_amount`) |
 | `POST` | `/api/v1/items` | Create equipment item | `422` |
 | `GET` | `/api/v1/items` | List/filter items (`search`, `category`, `available_only`, `limit`, `offset`) | `422` |
 | `GET` | `/api/v1/items/{item_id}` | Get item (enforces reservation expiry) | `404` (`item_not_found`), `422` |
@@ -262,7 +263,7 @@ All business endpoints are prefixed with `/api/v1`. Interactive Swagger UI is se
 | `POST` | `/api/v1/loans/{loan_id}/return` | Return checked-out loan and apply late fee | `404` (`loan_not_found`), `409` (`loan_not_returnable`, `invalid_state_transition`) |
 | `POST` | `/api/v1/loans/{loan_id}/cancel` | Cancel member's reservation | `403` (`reservation_not_owned`), `404`, `409` (`reservation_expired`, `invalid_state_transition`) |
 | `GET` | `/api/v1/loans/overdue` | List checked-out loans past `due_at` | `422` |
-| `POST` | `/api/v1/members/{member_id}/payments` | Record payment reducing balance | `404`, `409` (`payment_exceeds_balance`), `422` (`invalid_monetary_amount`) |
+| `POST` | `/api/v1/members/{member_id}/payments` | Pay outstanding fees from the member wallet | `404`, `409` (`payment_exceeds_balance`, `wallet_insufficient_funds`), `422` (`invalid_monetary_amount`) |
 
 ---
 
@@ -277,7 +278,7 @@ All business endpoints are prefixed with `/api/v1`. Interactive Swagger UI is se
 | **3. 7-day rental period, ₹10/day IST calendar-day late fee, capped at ₹200 and replacement value** | `domain/policies.py` (`late_fee_paise`), `services/rentals.py` (`checkout`, `return_loan`) | `test_domain_policies.py::test_late_fee_uses_calendar_days_and_caps`, `test_rentals.py` |
 | **4. Max 3 active loans** (`RESERVED`, `CHECKED_OUT`, `Overdue`) | `domain/policies.py` (`active_loan_count`, `member_eligibility_reasons`), `services/_shared.py` (`require_member_eligibility`) | `test_domain_policies.py::test_member_balance_boundary_and_active_loan_limit`, `test_rentals.py` |
 | **5. Block if balance > ₹100 (10,000 paise) or any loan > 14 days overdue** | `domain/policies.py` (`is_overdue_more_than_block_period`, `member_eligibility_reasons`), `services/_shared.py` | `test_domain_policies.py`, `test_rentals.py::test_balance_over_100_rupees_and_long_overdue_block_reservation` |
-| **6. Return adds fee to balance; returning non-checked-out loan is an error** | `services/rentals.py` (`return_loan`) | `test_rentals.py::test_return_updates_fee_balance_and_double_return_is_rejected`, `test_api.py` |
+| **6. Return adds fee to balance; wallet-funded fee payments debit both balances** | `services/rentals.py` (`return_loan`), `services/payments.py` | `test_rentals.py::test_return_updates_fee_balance_and_double_return_is_rejected`, `test_account_operations.py`, `test_api.py` |
 | **7. Suspended members cannot transact; reversible & keeps history** | `services/_shared.py` (`require_member_eligibility`), `services/members.py` (`suspend`, `reactivate`, `get_statement`) | `test_account_operations.py`, `test_api.py::test_suspended_member_cannot_reserve_through_api` |
 
 ### Numbered assumptions
@@ -287,7 +288,7 @@ All business endpoints are prefixed with `/api/v1`. Interactive Swagger UI is se
 3. **14-day overdue boundary:** Loans overdue by `<= 14` days still permit renting; `now > due_at + 14 days` blocks new reservations and checkouts.
 4. **Derived overdue status:** Overdue is computed dynamically from `Loan.status == CHECKED_OUT` and `due_at < now`, never stored as a separate item status.
 5. **Maintenance while checked out:** Staff may place a `CHECKED_OUT` item into `UNDER_MAINTENANCE`; the open loan continues, and returning it keeps the item `UNDER_MAINTENANCE` until staff explicitly clears maintenance.
-6. **Stored running balance with opening balances:** `Member.fee_balance_paise` stores the authoritative integer-paise balance (supporting non-zero seeded opening balances), incremented atomically on return and decremented on payment.
+6. **Stored balances and wallet ledger:** `Member.fee_balance_paise` stores outstanding fees; `wallet_balance_paise` stores spendable funds. Staff top-ups and wallet-funded fee payments update balances and append typed transaction records atomically.
 7. **Deterministic lock ordering:** Cross-entity operations lock `Item` → `Member` → `Loan` consistently (`SELECT ... FOR UPDATE`) to prevent deadlocks.
 
 ---
@@ -298,7 +299,7 @@ All business endpoints are prefixed with `/api/v1`. Interactive Swagger UI is se
   - **Validation errors (`422`):** Pydantic `RequestValidationError` (`request_validation_error`) and domain input errors (`invalid_monetary_amount`, `invalid_time`).
   - **Missing resources (`404`):** `member_not_found`, `item_not_found`, `loan_not_found`.
   - **Ownership / environment restriction (`403`):** `reservation_not_owned` or `X-Test-Clock` used in `production`.
-  - **Business conflicts (`409`):** `item_unavailable`, `member_ineligible`, `member_suspended`, `reservation_expired`, `invalid_state_transition`, `loan_not_returnable`, `payment_exceeds_balance`, `concurrent_operation`.
+  - **Business conflicts (`409`):** `item_unavailable`, `member_ineligible`, `member_suspended`, `reservation_expired`, `invalid_state_transition`, `loan_not_returnable`, `payment_exceeds_balance`, `wallet_insufficient_funds`, `concurrent_operation`.
   - **Unexpected errors (`500`):** Logged server-side (`Unhandled API error` with `error_type`, `method`, `path`, `request_id`) and returned as a sanitized `internal_server_error` response without stack traces or internal secrets.
 - **Structured logging & correlation ID (`backend/app/core/logging.py`, `backend/app/main.py`):**
   - Logs emit single-line JSON with `timestamp` (UTC), `level`, `logger`, `message`, `request_id` (read from incoming `X-Request-ID` or generated as UUIDv4 and echoed in the `X-Request-ID` response header), and contextual IDs (`member_id`, `item_id`, `loan_id`, `payment_id`, `duration_ms`).

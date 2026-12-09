@@ -6,3 +6,9 @@ export const createPayment = (memberId: string, payload: PaymentCreate) =>
     method: 'POST',
     body: JSON.stringify(payload),
   })
+
+export const addWalletFunds = (memberId: string, payload: PaymentCreate) =>
+  apiRequest<Payment>(`/members/${memberId}/wallet/top-ups`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })

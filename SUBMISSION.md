@@ -2,7 +2,7 @@
 
 ## A. What I built
 
-Equipment Rental Desk is a full-stack community tool library management system built with FastAPI, PostgreSQL, SQLAlchemy, Alembic, and Vue 3 TypeScript. All seven core business rules—item state transitions, 48-hour reservation expiry on reads and writes, 7-day rentals with IST calendar-day late fees capped at ₹200 and replacement value, the 3-active-loan limit, ₹100 balance and 14-day overdue blocks, return fee settlement, and reversible member suspension—are enforced in backend domain and service layers. The Vue frontend covers inventory search and filtering, state-driven item detail actions, member statements with explicit eligibility explanations, overdue tracking, and payment recording. Automated tests verify domain boundaries, database constraints, multi-threaded PostgreSQL concurrency, API contracts, idempotent seeding, and frontend views. Docker Compose, Render, Vercel, Neon migration/seed scripts, and GitHub Actions CI are committed (`af10f79`, `d317008`); M6 is committed as `d8eb8e5`. The public Vercel UI serves asset hashes matching the current local production build; the deployment SHA and project settings remain unverified without dashboard access.
+Equipment Rental Desk is a full-stack community tool library management system built with FastAPI, PostgreSQL, SQLAlchemy, Alembic, and Vue 3 TypeScript. Core rental rules include item state transitions, 48-hour reservation expiry, 7-day rentals with IST calendar-day late fees capped at ₹200 and replacement value, the 3-active-loan limit, a ₹100 outstanding-balance and 14-day overdue block, return fee settlement, and reversible member suspension. Staff can add funds to member wallets and use wallet balances to settle outstanding fees; wallet top-ups and fee payments are recorded as distinct transaction types. The Vue frontend covers inventory, member statements, overdue tracking, and wallet/payment workflows. Automated tests verify domain boundaries, database constraints, multi-threaded PostgreSQL concurrency, API contracts, idempotent seeding, and frontend views. Docker Compose, Render, Vercel, Neon migration/seed scripts, and GitHub Actions CI are committed (`af10f79`, `d317008`); M6 is committed as `d8eb8e5`. The public Vercel UI serves asset hashes matching the current local production build; the deployment SHA and project settings remain unverified without dashboard access.
 
 **Implementation and AI assistance:** I implemented M0–M3 manually over approximately eight hours, using ChatGPT for assistance and terminal commands for setup, implementation, and verification. The prompt log summarizes that assistance.
 
@@ -10,9 +10,9 @@ Equipment Rental Desk is a full-stack community tool library management system b
 
 ### Decision 1
 
-- **Decision:** Store `Member.fee_balance_paise` as an integer ledger column updated transactionally on returns and payments, alongside `Loan.fee_charged_paise` and `Payment.amount_paise`.
+- **Decision:** Store outstanding `Member.fee_balance_paise` and spendable `Member.wallet_balance_paise` as integer paise balances; update them transactionally on returns, top-ups, and wallet-funded payments. Record each wallet transaction with its type and amount.
 - **Alternative:** Recompute balances dynamically via `SUM(fee_charged_paise) - SUM(amount_paise)`.
-- **Why:** Updating a single locked `Member` row with `SELECT ... FOR UPDATE` prevents concurrent payment over-settlement, allows non-zero opening balances without fabricating loan rows, and guarantees `fee_balance_paise >= 0` at the database level.
+- **Why:** Updating a locked `Member` row with `SELECT ... FOR UPDATE` prevents concurrent wallet overdraw and fee over-settlement, allows non-zero opening fee balances without fabricating loan rows, and guarantees both balances remain nonnegative at the database level.
 - **Cost:** Requires strict transactional discipline because balance mutations bypassing services would diverge from loan/payment sums.
 
 ### Decision 2
@@ -72,8 +72,8 @@ Every layer fails explicitly and preserves transactional consistency:
 | Logging and observability | 4 | Structured JSON logs include `timestamp`, `level`, `request_id`, and entity IDs with `WARNING` rejections; no external APM sink yet. |
 | Data modelling and persistence | 5 | Strict PostgreSQL check constraints, `uq_loans_active_item` partial index, UTC timestamps, and Alembic migrations. |
 | API design | 4 | Resource-oriented `/api/v1` endpoints, OpenAPI docs, and pagination; lacks statement pagination and aggregate dashboard summary. |
-| UI usability | 4 | Core flows, state-aware actions, eligibility explanations, and responsive CSS verified with 47 Vitest tests; no browser E2E suite yet. |
-| Testing | 5 | 119 backend tests (95% branch-aware coverage, 89%–100% on rules/services) plus 47 frontend unit/component tests. |
+| UI usability | 4 | Core flows, state-aware actions, eligibility explanations, and responsive CSS verified with 48 Vitest tests; no browser E2E suite yet. |
+| Testing | 5 | 123 backend tests (95% branch-aware coverage, 89%–100% on rules/services) plus 49 frontend unit/component tests. |
 | Deployment and operability | 3 | Dockerfiles, Compose, provider configs, seed script, and CI are committed; Render API and Neon DB are live and seeded. The Vercel UI serves assets matching the current local production build; its exact deployment SHA/settings still need dashboard verification. |
 | Git hygiene | 4 | M0–M6 milestone commits are present (`52149cf`..`d8eb8e5`) with `.env` excluded; the deployment-investigation documentation update is uncommitted and the final `v1.0` tag remains to be created. |
 | Documentation and write-up | 4 | Follows Section 6/7 structure, reports verified coverage and current deployment checks, and includes a reconstructed AI log; final review and tag remain. |

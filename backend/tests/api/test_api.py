@@ -66,6 +66,7 @@ def test_health_openapi_and_successful_member_rental_payment_flow(client) -> Non
     member = member_response.json()
     assert member["status"] == "ACTIVE"
     assert member["fee_balance_paise"] == 0
+    assert member["wallet_balance_paise"] == 0
     assert member["joined_at"] == "2025-01-01T10:00:00Z"
     retrieved_member = client.get(f"/api/v1/members/{member['id']}")
     assert retrieved_member.status_code == 200
@@ -130,6 +131,15 @@ def test_health_openapi_and_successful_member_rental_payment_flow(client) -> Non
     assert returned.status_code == 200
     assert returned.json()["fee_charged_paise"] == 1_000
 
+    top_up = client.post(
+        f"/api/v1/members/{member['id']}/wallet/top-ups",
+        headers={"X-Test-Clock": "2025-01-09T10:00:00Z"},
+        json={"amount_paise": 300_000, "note": "staff wallet funding"},
+    )
+    assert top_up.status_code == 201
+    assert top_up.json()["amount_paise"] == 300_000
+    assert top_up.json()["transaction_type"] == "WALLET_TOP_UP"
+
     payment = client.post(
         f"/api/v1/members/{member['id']}/payments",
         headers={"X-Test-Clock": "2025-01-10T10:00:00Z"},
@@ -137,6 +147,7 @@ def test_health_openapi_and_successful_member_rental_payment_flow(client) -> Non
     )
     assert payment.status_code == 201
     assert payment.json()["amount_paise"] == 500
+    assert payment.json()["transaction_type"] == "FEE_PAYMENT"
 
     statement = client.get(
         f"/api/v1/members/{member['id']}/statement",
@@ -145,9 +156,49 @@ def test_health_openapi_and_successful_member_rental_payment_flow(client) -> Non
     assert statement.status_code == 200
     result = statement.json()
     assert result["member"]["fee_balance_paise"] == 500
+    assert result["member"]["wallet_balance_paise"] == 299_500
     assert result["loans"][0]["loan"]["fee_charged_paise"] == 1_000
     assert result["loans"][0]["item"]["name"] == "API Drill"
     assert result["payments"][0]["amount_paise"] == 500
+    assert result["payments"][0]["transaction_type"] == "FEE_PAYMENT"
+    assert result["payments"][1]["transaction_type"] == "WALLET_TOP_UP"
+
+
+def test_wallet_top_up_validation_and_fee_payment_requires_wallet_funds(client, db_session) -> None:
+    member = client.post(
+        "/api/v1/members",
+        json={"name": "Wallet Member", "phone": "+919800000099"},
+    ).json()
+    invalid_top_up = client.post(
+        f"/api/v1/members/{member['id']}/wallet/top-ups",
+        json={"amount_paise": 0},
+    )
+    assert invalid_top_up.status_code == 422
+
+    unavailable_payment = client.post(
+        f"/api/v1/members/{member['id']}/payments",
+        json={"amount_paise": 1},
+    )
+    assert unavailable_payment.status_code == 409
+    assert unavailable_payment.json()["error"]["code"] == "payment_exceeds_balance"
+
+    member_row = client.get(f"/api/v1/members/{member['id']}").json()
+    assert member_row["wallet_balance_paise"] == 0
+
+    top_up = client.post(
+        f"/api/v1/members/{member['id']}/wallet/top-ups",
+        json={"amount_paise": 100},
+    )
+    assert top_up.status_code == 201
+    db_session.get(Member, UUID(member["id"])).fee_balance_paise = 1_000
+    db_session.flush()
+
+    insufficient_wallet = client.post(
+        f"/api/v1/members/{member['id']}/payments",
+        json={"amount_paise": 200},
+    )
+    assert insufficient_wallet.status_code == 409
+    assert insufficient_wallet.json()["error"]["code"] == "wallet_insufficient_funds"
 
 
 def test_validation_rejects_non_integer_money_and_controlled_fields(client) -> None:
@@ -402,6 +453,7 @@ def test_failed_checkout_and_payment_leave_database_state_unchanged(client, db_s
     assert db_session.get(Loan, loan_id).status == LoanStatus.RESERVED
     assert db_session.get(Item, item_id).status == ItemStatus.RESERVED
     assert db_session.get(Member, member_id).fee_balance_paise == 0
+    assert db_session.get(Member, member_id).wallet_balance_paise == 0
     assert (
         db_session.scalar(
             select(func.count()).select_from(Payment).where(Payment.member_id == member_id)

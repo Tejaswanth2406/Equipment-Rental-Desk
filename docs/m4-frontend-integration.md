@@ -42,6 +42,7 @@ JSON strings. All response bodies use the schemas described below.
 | POST | `/members/{member_id}/reactivate` | none | `MemberRead` |
 | GET | `/members/{member_id}/statement` | UUID path parameter | `MemberStatementRead` |
 | POST | `/members/{member_id}/payments` | `PaymentCreate` | `PaymentRead` (201) |
+| POST | `/members/{member_id}/wallet/top-ups` | `WalletTopUpCreate` | `PaymentRead` (201) |
 | POST | `/items` | `ItemCreate` | `ItemRead` (201) |
 | GET | `/items?search=&category=&available_only=&limit=&offset=` | optional filters and bounded pagination | `ItemRead[]` |
 | GET | `/items/{item_id}` | UUID path parameter | `ItemRead` |
@@ -71,6 +72,8 @@ return all loan and payment history without pagination.
   fields are rejected. `condition_note` may be null to clear it.
 - Reservation, checkout, and cancellation bodies contain `member_id`.
 - `PaymentCreate`: positive integer `amount_paise`, optional `note`.
+- `WalletTopUpCreate`: positive integer `amount_paise`, optional `note`. This
+  staff workspace operation adds funds to the member's spendable wallet.
 - Return and maintenance operations have no request body.
 
 ## C. Data conventions
@@ -84,7 +87,8 @@ Representative response fields:
   "phone": "+919876543210",
   "joined_at": "2025-01-01T10:00:00Z",
   "status": "ACTIVE",
-  "fee_balance_paise": 0
+  "fee_balance_paise": 0,
+  "wallet_balance_paise": 0
 }
 ```
 
@@ -97,6 +101,9 @@ Representative response fields:
 - Loan states: `RESERVED`, `CHECKED_OUT`, `RETURNED`, `CANCELLED`, `EXPIRED`.
 - Member states: `ACTIVE`, `SUSPENDED`.
 - Outstanding balance above ₹100 blocks new rentals; exactly ₹100 is allowed.
+- Fee payments debit both the outstanding balance and wallet; the wallet must
+  contain enough funds. Wallet top-ups increase the wallet without changing
+  outstanding fees. Both appear in statement history with a transaction type.
 - Reservations expire at 48 hours; loans are due seven days after checkout.
 - Late fees are ₹10 per overdue IST calendar date, capped at ₹200 and item
   replacement value.
@@ -190,6 +197,14 @@ const returnedLoan = await apiRequest(
 );
 
 const payment = await apiRequest(
+  "/members/8f41ee38-48ad-4b13-95af-4f3735e94971/wallet/top-ups",
+  {
+    method: "POST",
+    body: JSON.stringify({ amount_paise: 300000, note: "Staff wallet top-up" }),
+  },
+);
+
+const feePayment = await apiRequest(
   "/members/8f41ee38-48ad-4b13-95af-4f3735e94971/payments",
   {
     method: "POST",
@@ -202,7 +217,9 @@ const statement = await apiRequest(
 );
 ```
 
-Load overdue loans with `GET /loans/overdue`. Paginated arrays can be advanced
+Load overdue loans with `GET /loans/overdue`. The wallet top-up and fee payment
+routes are staff operations in the desk interface; the API currently has no
+authentication, so do not expose them to untrusted users. Paginated arrays can be advanced
 by increasing `offset`; because no total is returned, stop when a page
 contains fewer entries than the requested `limit`.
 

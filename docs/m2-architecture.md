@@ -443,7 +443,7 @@ The following maps the Problem 1 requirements to the M2 implementation.
 | ₹200 maximum fee per loan | Domain fee policy | Fee cap tests |
 | Fee cannot exceed replacement value | Domain fee policy | Replacement-value tests |
 | Maximum three active loans | Member eligibility policy, `services/rentals.py` | Eligibility and rental tests |
-| Balance greater than ₹100 blocks borrowing | Member eligibility policy | Balance boundary tests |
+| Outstanding balance greater than ₹100 blocks borrowing | Member eligibility policy | Balance boundary tests |
 | More than 14 days overdue blocks borrowing | Member eligibility policy | Overdue eligibility tests |
 | Return requires checked-out loan | `services/rentals.py` | Return validation tests |
 | Return records fee and updates balance | `services/rentals.py` | Return and account-operation tests |

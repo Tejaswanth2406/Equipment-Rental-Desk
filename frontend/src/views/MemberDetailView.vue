@@ -144,6 +144,11 @@ async function toggleStatus() {
                 <span>{{ formatCurrency(statement.member.fee_balance_paise) }}</span>
                 <RouterLink v-if="statement.member.fee_balance_paise > 0" class="button small" to="/payments">Record payment</RouterLink>
               </dd>
+              <dt>Wallet balance</dt>
+              <dd class="row-actions">
+                <span>{{ formatCurrency(statement.member.wallet_balance_paise) }}</span>
+                <RouterLink class="button small" to="/payments">Add funds</RouterLink>
+              </dd>
             </dl>
           </article>
           <article class="panel">
@@ -194,13 +199,14 @@ async function toggleStatus() {
           </div>
         </article>
         <article class="panel section-panel">
-          <h2>Payment history</h2>
-          <EmptyState v-if="!statement.payments.length" title="No payments" />
+          <h2>Wallet transaction history</h2>
+          <EmptyState v-if="!statement.payments.length" title="No transactions" />
           <div v-else class="table-wrap">
             <table>
-              <thead><tr><th>Amount</th><th>Paid at</th><th>Note</th></tr></thead>
+              <thead><tr><th>Type</th><th>Amount</th><th>Date</th><th>Note</th></tr></thead>
               <tbody>
                 <tr v-for="payment in statement.payments" :key="payment.id">
+                  <td>{{ payment.transaction_type === 'WALLET_TOP_UP' ? 'Wallet top-up' : 'Fee payment' }}</td>
                   <td>{{ formatCurrency(payment.amount_paise) }}</td>
                   <td>{{ formatDateTime(payment.paid_at) }}</td>
                   <td>{{ payment.note ?? '-' }}</td>

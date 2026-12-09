@@ -123,13 +123,15 @@ async function save() {
     <EmptyState v-else-if="!members.length" title="No members found" description="Add a member to start lending equipment." />
     <div v-else class="table-wrap">
       <table>
-        <thead><tr><th>Name</th><th>Phone</th><th>Status</th><th>Balance</th><th>Joined</th><th></th></tr></thead>
+        <thead><tr><th>Name</th><th>Phone</th><th>Status</th><th>Outstanding fees</th><th>Wallet</th><th>Joined</th><th></th></tr></thead>
         <tbody>
           <tr v-for="member in members" :key="member.id">
             <td><RouterLink :to="`/members/${member.id}`"><strong>{{ member.name }}</strong></RouterLink></td>
             <td>{{ member.phone }}</td>
             <td><span class="status" :class="member.status.toLowerCase()">{{ formatStatus(member.status) }}</span></td>
-            <td>{{ formatCurrency(member.fee_balance_paise) }}</td><td>{{ formatDate(member.joined_at) }}</td>
+            <td>{{ formatCurrency(member.fee_balance_paise) }}</td>
+            <td>{{ formatCurrency(member.wallet_balance_paise) }}</td>
+            <td>{{ formatDate(member.joined_at) }}</td>
             <td><RouterLink class="button small" :to="`/members/${member.id}`">View</RouterLink></td>
           </tr>
         </tbody>

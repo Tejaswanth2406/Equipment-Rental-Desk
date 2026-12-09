@@ -65,5 +65,9 @@ class PaymentExceedsBalance(DomainError):
     code = "payment_exceeds_balance"
 
 
+class WalletInsufficientFunds(DomainError):
+    code = "wallet_insufficient_funds"
+
+
 class ConcurrentOperation(DomainError):
     code = "concurrent_operation"

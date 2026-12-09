@@ -17,6 +17,7 @@ const memberRecord = (id: string, name = `Member ${id}`): Member => ({
   joined_at: '2025-01-01T10:00:00Z',
   status: 'ACTIVE',
   fee_balance_paise: 0,
+  wallet_balance_paise: 0,
 })
 
 const routerLinkStub = {

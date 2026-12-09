@@ -9,6 +9,7 @@ export interface Member {
   joined_at: string
   status: MemberStatus
   fee_balance_paise: number
+  wallet_balance_paise: number
 }
 
 export interface MemberCreate {

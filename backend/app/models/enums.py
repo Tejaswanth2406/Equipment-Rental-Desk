@@ -19,3 +19,8 @@ class LoanStatus(StrEnum):
     RETURNED = "RETURNED"
     CANCELLED = "CANCELLED"
     EXPIRED = "EXPIRED"
+
+
+class PaymentType(StrEnum):
+    FEE_PAYMENT = "FEE_PAYMENT"
+    WALLET_TOP_UP = "WALLET_TOP_UP"

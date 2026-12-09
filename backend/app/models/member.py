@@ -16,6 +16,10 @@ class Member(Base):
             "fee_balance_paise >= 0",
             name="fee_balance_non_negative",
         ),
+        CheckConstraint(
+            "wallet_balance_paise >= 0",
+            name="wallet_balance_non_negative",
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -57,6 +61,13 @@ class Member(Base):
         BigInteger,
         nullable=False,
         default=0,
+    )
+
+    wallet_balance_paise: Mapped[int] = mapped_column(
+        BigInteger,
+        nullable=False,
+        default=0,
+        server_default="0",
     )
 
     created_at: Mapped[datetime] = mapped_column(

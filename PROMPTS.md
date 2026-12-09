@@ -94,3 +94,12 @@ This file summarizes AI assistance used during development. The author implement
 - **Prompt summary:** Update the deployment documentation to the supplied Vercel URL; verify live behavior before changing claims; align the README and submission write-up; and add clearly labeled, representative M0–M4 prompt reconstructions because the original prompts were not retained.
 - **Output used, edited, or rejected:** Updated the current Vercel URL and deployment status in `README.md` and `SUBMISSION.md`, removed obsolete claims that the live UI was still pre-M6, and added representative—not verbatim—M0–M4 prompts to this log. Application code and Vercel settings were not changed.
 - **Verification performed:** The live Vercel HTML references `/assets/index-DZucMeVN.css` and `/assets/index-kON8bHV5.js`, matching the local production build asset names. The Render health and items endpoints returned HTTP 200, and an API CORS preflight allowed the supplied Vercel origin. `git diff --check` passed. The exact Vercel deployment SHA and dashboard settings remain unverified.
+
+## Post-M6 — Wallet Funding and Fee Payments (2026-12-09)
+
+### 11. Staff Wallet Funding and Wallet-Funded Fee Settlement
+- **Tool:** Copilot SDK in VS Code
+- **Purpose:** Add wallet top-ups to the payment workflow, use wallet funds to settle outstanding fees, show wallet balances and transaction types, and support wallet amounts above ₹2,000.
+- **Prompt summary:** Add a staff payment-section workflow for adding money to a member wallet and using that balance for fee payments. Extend balances beyond ₹2,000, test locally, and update the project documentation.
+- **Output used, edited, or rejected:** Implemented wallet top-ups and wallet-funded fee payments with typed transaction records, atomic balance updates, and frontend workflows. Restored the rental-eligibility threshold to the Problem 1 requirement of ₹100 while keeping wallet top-ups above ₹2,000. This is post-M6 work, not an M6 milestone deliverable. The existing app has no authentication or role-based authorization, so the staff workflow is not an authenticated admin-only control.
+- **Verification performed:** Backend rental-policy tests, frontend tests, frontend production build, and repository diff checks were run before publication.

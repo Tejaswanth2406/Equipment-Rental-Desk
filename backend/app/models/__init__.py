@@ -1,4 +1,4 @@
-from app.models.enums import ItemStatus, LoanStatus, MemberStatus
+from app.models.enums import ItemStatus, LoanStatus, MemberStatus, PaymentType
 from app.models.item import Item
 from app.models.loan import Loan
 from app.models.member import Member
@@ -12,4 +12,5 @@ __all__ = [
     "Member",
     "MemberStatus",
     "Payment",
+    "PaymentType",
 ]

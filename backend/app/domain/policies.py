@@ -7,6 +7,7 @@ from app.models import ItemStatus, Loan, LoanStatus, Member, MemberStatus
 RESERVATION_TTL = timedelta(hours=48)
 MAX_ACTIVE_LOANS = 3
 MAX_UNPAID_BALANCE_PAISE = 10_000
+MAX_SAFE_PAISE = 9_007_199_254_740_991
 OVERDUE_BLOCK_PERIOD = timedelta(days=14)
 LATE_FEE_PER_DAY_PAISE = 1_000
 MAX_LATE_FEE_PAISE = 20_000

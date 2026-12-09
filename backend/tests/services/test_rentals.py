@@ -230,8 +230,8 @@ def test_balance_over_100_rupees_and_long_overdue_block_reservation(
     fixed_clock,
 ) -> None:
     service = RentalService(service_session_factory, fixed_clock)
-    exactly_one_hundred = add_member(db_session, balance=10_000)
-    assert service.reserve(exactly_one_hundred.id, add_item(db_session).id).status == (
+    exactly_limit = add_member(db_session, balance=10_000)
+    assert service.reserve(exactly_limit.id, add_item(db_session).id).status == (
         LoanStatus.RESERVED
     )
 

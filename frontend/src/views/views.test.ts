@@ -20,10 +20,10 @@ vi.mock('../api/items', () => ({
 }))
 vi.mock('../api/members', () => ({
   listMembers: vi.fn().mockResolvedValue([
-    { id: 'm1', name: 'Asha', phone: '+919876543210', joined_at: '2025-01-01T10:00:00Z', status: 'ACTIVE', fee_balance_paise: 500 },
+    { id: 'm1', name: 'Asha', phone: '+919876543210', joined_at: '2025-01-01T10:00:00Z', status: 'ACTIVE', fee_balance_paise: 500, wallet_balance_paise: 500 },
   ]),
   getMemberStatement: vi.fn().mockResolvedValue({
-    member: { id: 'm1', name: 'Asha', phone: '+919876543210', joined_at: '2025-01-01T10:00:00Z', status: 'ACTIVE', fee_balance_paise: 500 },
+    member: { id: 'm1', name: 'Asha', phone: '+919876543210', joined_at: '2025-01-01T10:00:00Z', status: 'ACTIVE', fee_balance_paise: 500, wallet_balance_paise: 500 },
     loans: [],
     payments: [],
     eligibility_reasons: [],
@@ -34,7 +34,8 @@ vi.mock('vue-router', async (importOriginal) => {
   return { ...actual, useRoute: () => ({ params: { id: 'm1' } }) }
 })
 vi.mock('../api/payments', () => ({
-  createPayment: vi.fn().mockResolvedValue({ id: 'p1', member_id: 'm1', amount_paise: 500, paid_at: '2025-01-01T10:00:00Z', note: null }),
+  addWalletFunds: vi.fn(),
+  createPayment: vi.fn().mockResolvedValue({ id: 'p1', member_id: 'm1', amount_paise: 500, transaction_type: 'FEE_PAYMENT', paid_at: '2025-01-01T10:00:00Z', note: null }),
 }))
 vi.mock('../api/loans', () => ({
   listOverdueLoans: vi.fn().mockResolvedValue([]),
@@ -72,6 +73,7 @@ describe('important frontend views', () => {
         joined_at: '2025-01-01T10:00:00Z',
         status: 'ACTIVE',
         fee_balance_paise: 750,
+        wallet_balance_paise: 0,
       },
     ])
     vi.mocked(listOverdueLoans).mockResolvedValueOnce([])
@@ -174,7 +176,7 @@ describe('important frontend views', () => {
     expect(wrapper.text()).toContain('No eligibility restrictions returned.')
     expect(wrapper.text()).toContain('No active loans')
     expect(wrapper.text()).toContain('No rental history')
-    expect(wrapper.text()).toContain('No payments')
+    expect(wrapper.text()).toContain('No transactions')
   })
 
   it('renders payment validation for an invalid amount', async () => {
