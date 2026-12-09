@@ -4,16 +4,17 @@ This file records AI assistance used during development in chronological order. 
 
 ---
 
-## M0–M4 (Reconstructed From Repository History — 2026-12-08)
+## M0–M4 (Representative Prompts Reconstructed From Repository History — 2026-12-08)
 
 > [!NOTE]
-> Verbatim chat transcripts from M0–M4 were not archived separately; the entries below honestly reconstruct each milestone's AI-assisted phase from the committed Git history (`52149cf`..`c2e0621`) and `docs/` records rather than fabricating verbatim prompts.
+> Original M0–M4 prompts were not archived. The prompt text below is representative reconstruction based on the committed Git history (`52149cf`..`c2e0621`) and `docs/`; it is not a verbatim transcript or a claim that these exact words were used.
 
 ### 1. M0 — Repository Scaffold & Tooling (`52149cf`)
 - **Date:** 2026-12-08
 - **Tool:** AI Coding Assistant
 - **Purpose:** Establish repository layout, Python 3.12 (`pyproject.toml`, `uv.lock`, Ruff, pytest), FastAPI entry skeleton, Vue 3 + TypeScript + Vite scaffold, `.env.example`, `.gitignore`, and documentation templates.
-- **Reconstructed task / prompt scope:** Initialize a clean monorepo separating `backend/`, `frontend/`, `docs/`, and `scripts/` with strict linting, no committed secrets, and initial README/submission skeletons.
+- **Representative reconstructed prompt (not verbatim):**
+  > Set up a clean equipment-rental monorepo with separate `backend/`, `frontend/`, `docs/`, and `scripts/` directories. Scaffold a Python 3.12 FastAPI backend and a Vue 3 + TypeScript + Vite frontend. Add the initial project configuration for dependency management, linting, tests, environment examples, and documentation; keep secrets out of Git.
 - **Output used, edited, or rejected:** Reviewed and adjusted configuration (`pyproject.toml` Ruff/pytest paths, `.gitignore` rules) to match local environment.
 - **Verification performed:** `uv sync`, `uv run ruff check backend`, `npm run build`.
 
@@ -21,7 +22,8 @@ This file records AI assistance used during development in chronological order. 
 - **Date:** 2026-12-08
 - **Tool:** AI Coding Assistant
 - **Purpose:** Implement SQLAlchemy models (`Member`, `Item`, `Loan`, `Payment`), PostgreSQL check constraints and partial unique index `uq_loans_active_item`, Alembic initial and timestamp-order migrations, deterministic seed script (`seed.py`), and `compose.yml` PostgreSQL service.
-- **Reconstructed task / prompt scope:** Model Problem 1 entities using integer paise, UTC timezone-aware timestamps, and strict database constraints, plus deterministic sample data and model/constraint/seed tests.
+- **Representative reconstructed prompt (not verbatim):**
+  > Model the rental domain with SQLAlchemy entities for members, equipment, loans, and payments. Store money as integer paise and timestamps as timezone-aware UTC values. Add PostgreSQL constraints and Alembic migrations for the required invariants, plus deterministic demo seed data and focused model, constraint, migration, and seed tests.
 - **Output used, edited, or rejected:** Edited migration `ee599dc5fc62_enforce_loan_timestamp_order.py` and `docs/m1-m2-business-rule-test-cases.md` after reviewing constraint edge cases.
 - **Verification performed:** `uv run alembic upgrade head`, `uv run pytest backend/tests/unit backend/tests/integration backend/tests/seed`.
 
@@ -29,7 +31,8 @@ This file records AI assistance used during development in chronological order. 
 - **Date:** 2026-12-08
 - **Tool:** AI Coding Assistant
 - **Purpose:** Implement pure policy functions (`domain/policies.py`), typed domain errors (`domain/errors.py`), injectable UTC `Clock` (`domain/clock.py`), transactional services (`rentals.py`, `maintenance.py`, `members.py`, `payments.py`) with `SELECT ... FOR UPDATE`, and concurrency/boundary tests.
-- **Reconstructed task / prompt scope:** Enforce all 7 Problem 1 rules in the backend (48h expiry on reads and writes, 7-day rentals, IST calendar-day late fees capped at ₹200 and replacement value, 3-active-loan cap, ₹100 balance and >14-day overdue blocks, reversible suspension) and prevent concurrent check-out/expiry races.
+- **Representative reconstructed prompt (not verbatim):**
+  > Implement the Problem 1 business rules in domain policies and transactional services: expire reservations after 48 hours, set 7-day rental periods, calculate IST calendar-day late fees with the specified cap, enforce the active-loan and member-eligibility limits, handle returns and payments, and support reversible suspension and maintenance transitions. Use an injectable clock and database row locks to make boundary behavior deterministic and concurrent operations safe. Add focused boundary and concurrency tests.
 - **Output used, edited, or rejected:** Refined lock acquisition order (`Item` → `Member` → `Loan`) and post-lock clock capture after testing multi-threaded contention in `test_concurrency.py` (`docs/m2-architecture.md`).
 - **Verification performed:** `uv run python backend/tests/prepare_concurrency_database.py`, `uv run pytest backend/tests/unit backend/tests/services backend/tests/integration`.
 
@@ -37,7 +40,8 @@ This file records AI assistance used during development in chronological order. 
 - **Date:** 2026-12-08
 - **Tool:** AI Coding Assistant
 - **Purpose:** Expose `/api/v1` FastAPI routers (`members`, `items`, `loans`, `payments`), Pydantic strict schemas, centralized error-envelope exception handlers (`errors.py`), `X-Test-Clock` non-production dependency (`dependencies.py`), CORS validation, and API integration tests.
-- **Reconstructed task / prompt scope:** Wire HTTP endpoints to existing services with consistent JSON error envelopes (`403`/`404`/`409`/`422`/`500`), OpenAPI metadata, and request-scoped `X-Test-Clock` restricted to non-production environments (`docs/m3-api-architecture.md`).
+- **Representative reconstructed prompt (not verbatim):**
+  > Expose the rental services through versioned FastAPI routes for members, items, loans, and payments. Add strict request/response schemas, consistent JSON error envelopes, OpenAPI metadata, configured CORS, request IDs, and a test-clock header that is rejected in production. Cover the API contract and error cases with tests.
 - **Output used, edited, or rejected:** Edited schema validation and `X-Test-Clock` production guard (`403`) and documented frontend contract in `docs/m4-frontend-integration.md`.
 - **Verification performed:** `uv run pytest backend/tests/api`, `uv run ruff check backend`.
 
@@ -45,13 +49,14 @@ This file records AI assistance used during development in chronological order. 
 - **Date:** 2026-12-08
 - **Tool:** AI Coding Assistant
 - **Purpose:** Build the Vue 3 + TypeScript + Vite frontend (`DashboardView`, `EquipmentView`, `EquipmentDetailView`, `MembersView`, `MemberDetailView`, `RentalsView`, `PaymentsView`, `OverdueView`), typed API client (`src/api/`), paise/IST formatters, and Vitest + Vue Test Utils tests.
-- **Reconstructed task / prompt scope:** Implement all core UI workflows against the live `/api/v1` backend with no mocked data in production builds, client-side stale-response guards, and unit/component test coverage.
+- **Representative reconstructed prompt (not verbatim):**
+  > Build the equipment-rental desk UI in Vue 3 and TypeScript with dashboard, equipment, member, rental, payment, and overdue workflows. Connect screens to the `/api/v1` API through a typed client; format dates and integer-paise amounts consistently; handle loading, errors, and empty states; prevent stale requests from replacing newer results; and add component and utility tests. Do not ship mocked production data.
 - **Output used, edited, or rejected:** Fixed stale pagination/statement request races and decimal paise validation (`views-corrections.test.ts`, `MembersView.test.ts`).
 - **Verification performed:** `npm test`, `npm run build`.
 
 ---
 
-## M5 (Committed `af10f79`, `d317008`) & M6 (Uncommitted) — 2026-12-09
+## M5–M6 (Committed `af10f79`, `d317008`, `d8eb8e5`) — 2026-12-09
 
 ### 6. Seed Test Isolation & Opening-Balance QA (`af10f79`)
 - **Date:** 2026-12-09
@@ -69,10 +74,26 @@ This file records AI assistance used during development in chronological order. 
 - **Output used, edited, or rejected:** Reviewed and verified locally before user committed M5 (`af10f79`, `d317008`).
 - **Verification performed:** `uv run pytest --cov=app --cov-branch --cov-report=term-missing` (119 passed, 95% coverage), `uv run ruff check backend scripts`, `uv run ruff format --check backend scripts`, `docker compose config --quiet`, `git diff --check`.
 
-### 8. M6 Frontend Redesign Polish, Compose Verification & Documentation Finalization (Uncommitted)
+### 8. M6 Frontend Redesign Polish, Compose Verification & Documentation Finalization (`d8eb8e5`)
 - **Date:** 2026-12-09
 - **Tool:** Antigravity (Gemini)
 - **Purpose:** Conduct read-only pre-deployment audit and complete targeted frontend UX/accessibility/responsive improvements across all views and `AppModal.vue`, fix `RentalsView.vue` Refresh to reload selected member statements, verify the existing Docker Compose configuration, verify production Vite CSS/API URL bundling, and finalize `README.md`, `SUBMISSION.md`, and `PROMPTS.md`.
 - **Prompt summary:** Phase A read-only audit, Phase B frontend completion (`Dashboard`, `Equipment`, `MemberDetail`, `Members`, `Rentals`, `Overdue`, `Payments`, `EquipmentDetail`, `AppModal`, `style.css`), `RentalsView` Refresh fix, Docker Compose verification, and M6 finalization docs & UTF-8 check.
-- **Output used, edited, or rejected:** Reviewed and refined after Vitest runs; all M6 changes kept uncommitted for developer review.
+- **Output used, edited, or rejected:** Reviewed and refined after Vitest runs; the frontend and M6 documentation changes were committed as `d8eb8e5`.
 - **Verification performed:** `uv run pytest --cov=app --cov-branch --cov-report=term-missing` (119 passed, 95% coverage), `uv run ruff check backend scripts`, `uv run ruff format --check backend scripts`, `npm test -- --run` (47 passed), `npm run build`, `docker compose config --quiet`, `git diff --check`.
+
+### 9. M6 Vercel Deployment Investigation & Documentation Update
+- **Date:** 2026-12-09
+- **Tool:** Copilot SDK in VS Code
+- **Purpose:** Determine why the live Vercel site did not show the committed M6 redesign, using Git/origin state, public deployment metadata, frontend source/build output, live HTML/CSS responses, and browser-applied styles.
+- **Prompt summary:** Investigate commit `d8eb8e5`, confirm whether GitHub and Vercel deployed it, inspect the Vite/CSS wiring and live stylesheet, report only verifiable deployment configuration, and make no speculative source or hosting changes. Follow-up request: record the findings in the README and Markdown submission files.
+- **Output used, edited, or rejected:** Used verified findings to correct the README deployment status and steps, update the submission write-up and self-assessment, and append this prompt-log entry. No application source or Vercel settings were changed. Vercel dashboard settings and its deployment commit remain unverified because account access was unavailable.
+- **Verification performed:** Confirmed local `HEAD` and `origin/main` both resolve to `d8eb8e50b3452617fc9ca87aeaf3360777a8b75f`; GitHub frontend/backend checks succeeded; the live page served the pre-M6 CSS with HTTP 200, while local `dist/index.html` referenced the M6 CSS asset. Documentation-only changes were reviewed; no tests/build were needed.
+
+### 10. Current Vercel Production Verification & Submission Documentation Update
+- **Date:** 2026-12-09
+- **Tool:** Copilot SDK in VS Code
+- **Purpose:** Verify the replacement Vercel URL and current production assets, check the deployed API and CORS behavior, and update the README and submission write-up without claiming access to Vercel's private deployment metadata.
+- **Prompt summary:** Update the deployment documentation to the supplied Vercel URL; verify live behavior before changing claims; align the README and submission write-up; and add clearly labeled, representative M0–M4 prompt reconstructions because the original prompts were not retained.
+- **Output used, edited, or rejected:** Updated the current Vercel URL and deployment status in `README.md` and `SUBMISSION.md`, removed obsolete claims that the live UI was still pre-M6, and added representative—not verbatim—M0–M4 prompts to this log. Application code and Vercel settings were not changed.
+- **Verification performed:** The live Vercel HTML references `/assets/index-DZucMeVN.css` and `/assets/index-kON8bHV5.js`, matching the local production build asset names. The Render health and items endpoints returned HTTP 200, and an API CORS preflight allowed the supplied Vercel origin. `git diff --check` passed. The exact Vercel deployment SHA and dashboard settings remain unverified.

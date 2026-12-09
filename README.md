@@ -8,7 +8,7 @@
 
 ## 2. Live links
 
-- **UI URL:** https://equipment-rental-desk-lyart.vercel.app *(live on Vercel; currently serving the M4 UI until M6 changes are pushed and redeployed)*
+- **UI URL:** https://equipment-rental-desk-alpha.vercel.app
 - **API base URL:** https://equipment-rental-api-tkt1.onrender.com/api/v1 *(live on Render Free)*
 - **API docs URL (Swagger UI):** https://equipment-rental-api-tkt1.onrender.com/docs
 - **Health check URL:** https://equipment-rental-api-tkt1.onrender.com/health
@@ -150,7 +150,9 @@ Open `http://localhost:5173`.
 
 ## 5a. Deployment
 
-The repository includes deployment artifacts for **Neon** (PostgreSQL), **Render** (`render.yaml`, `backend/Dockerfile`), and **Vercel** (`frontend/vercel.json`), plus CI (`.github/workflows/ci.yml`) and `scripts/migrate_and_seed.py`. M5 deployment configuration is **committed** (`af10f79`, `d317008`): the Render backend (`https://equipment-rental-api-tkt1.onrender.com`) and Neon PostgreSQL database are live, migrated, and seeded, and Vercel (`https://equipment-rental-desk-lyart.vercel.app`) is live and connected. M6 documentation and the redesigned frontend exist locally (uncommitted) and await push and Vercel redeployment.
+The repository includes deployment artifacts for **Neon** (PostgreSQL), **Render** (`render.yaml`, `backend/Dockerfile`), and **Vercel** (`frontend/vercel.json`), plus CI (`.github/workflows/ci.yml`) and `scripts/migrate_and_seed.py`. M5 deployment configuration is committed (`af10f79`, `d317008`), and the Render backend and Neon PostgreSQL database are live, migrated, and seeded. M6 frontend and documentation changes are committed on `main` as `d8eb8e5`.
+
+**Vercel deployment status (checked 2026-12-09):** The UI is live at `https://equipment-rental-desk-alpha.vercel.app`. Its HTML references `/assets/index-DZucMeVN.css` and `/assets/index-kON8bHV5.js`, matching the current local production build from the frontend source at `d8eb8e5`. The Render API health endpoint and items endpoint both returned HTTP 200 during verification, and an API CORS preflight allowed the Vercel origin. The exact Vercel deployment commit and dashboard settings were not independently verified.
 
 ### Step-by-step hosted deployment
 
@@ -160,7 +162,7 @@ The repository includes deployment artifacts for **Neon** (PostgreSQL), **Render
    - Connect the GitHub repository to Render (`equipment-rental-api`). `render.yaml` specifies `runtime: docker`, `plan: free`, `region: singapore`, `dockerfilePath: ./backend/Dockerfile`, `dockerContext: .`, and `healthCheckPath: /health`.
    - Manual environment variables in the Render dashboard (`sync: false` in `render.yaml`):
      - `DATABASE_URL`: your Neon PostgreSQL connection string (stored as a secret in Render, never in Git).
-     - `CORS_ORIGINS`: `["https://equipment-rental-desk-lyart.vercel.app"]`.
+     - `CORS_ORIGINS`: `["https://equipment-rental-desk-alpha.vercel.app"]`.
    - On startup, `backend/Dockerfile` runs `alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}` so pending migrations apply before serving traffic.
 3. **Seed hosted database (one-time or re-seed):**
    - Run the migrate-and-seed script locally pointing `DATABASE_URL` at Neon (or from Render Shell):
@@ -174,11 +176,13 @@ The repository includes deployment artifacts for **Neon** (PostgreSQL), **Render
    - Import the repository in Vercel with **Root Directory** `frontend`, **Framework Preset** `Vite`, **Build Command** `npm run build`, and **Output Directory** `dist`.
    - `frontend/vercel.json` rewrites all routes to `/index.html` for Vue Router history mode.
    - Manual environment variable in Vercel Project Settings: `VITE_API_BASE_URL=https://equipment-rental-api-tkt1.onrender.com/api/v1` (note: `.env.*` files such as `frontend/.env.production` are gitignored, so Vercel must define this variable in its dashboard so Vite embeds the Render URL at build time).
-   - Ensure Render's `CORS_ORIGINS` includes `https://equipment-rental-desk-lyart.vercel.app`.
+   - Ensure Render's `CORS_ORIGINS` includes `https://equipment-rental-desk-alpha.vercel.app`.
+   - Before redeploying, verify in Vercel that the connected repository is `Tejaswanth2406/Equipment-Rental-Desk`, the production branch is `main`, and the root/build/output settings above match. These are dashboard settings and cannot be confirmed from this repository.
 
 ### Redeploying & re-seeding after code changes
 
-- Pushing to `main` triggers `.github/workflows/ci.yml` and auto-deploys Render and Vercel (when Git integration is enabled).
+- Pushing to `main` triggers `.github/workflows/ci.yml`; provider auto-deploys depend on their Git integration and project settings. Do not treat a successful push or GitHub CI run alone as proof that a provider deployed the commit.
+- After a Vercel deployment, verify the deployment's source commit and status in the Vercel dashboard. Then confirm the public HTML references the expected built assets, those assets return HTTP 200, and the UI can reach the API.
 - To re-seed missing demo rows without overwriting existing data, run `uv run python scripts/migrate_and_seed.py` with `DATABASE_URL` set to the target database.
 
 ---
@@ -318,7 +322,7 @@ All business endpoints are prefixed with `/api/v1`. Interactive Swagger UI is se
 | M3 — API | FastAPI routers, schemas, error envelopes, `X-Test-Clock`, API tests | Committed (2026-12-08) | `694fd1c` |
 | M4 — UI | Vue 3 TypeScript web application and Vitest suite | Committed (2026-12-08) | `c2e0621` |
 | M5 — Deployment | Dockerfiles, Compose, `render.yaml`, `vercel.json`, `migrate_and_seed.py`, CI; Render & Neon live | Committed (2026-12-09) | `af10f79`, `d317008` |
-| M6 — Documentation | Frontend polish/redesign, `README.md`, `SUBMISSION.md`, `PROMPTS.md`, and final verification | In progress locally | Uncommitted |
+| M6 — Documentation | Frontend polish/redesign, `README.md`, `SUBMISSION.md`, `PROMPTS.md`, and final verification | Committed (2026-12-09) | `d8eb8e5` |
 
 ### Documentation & verification files
   - [docs/m1-m2-business-rule-test-cases.md](./docs/m1-m2-business-rule-test-cases.md)
@@ -337,7 +341,6 @@ All business endpoints are prefixed with `/api/v1`. Interactive Swagger UI is se
 - **Unpaginated statements & dashboard cap:** `GET /api/v1/members/{member_id}/statement` returns full loan/payment history without pagination, and the dashboard summarizes only the first 100 items and 100 members returned by `/api/v1/items` and `/api/v1/members`.
 - **Unbounded free-text fields & no global body size limit:** `condition_note` and `Payment.note` do not enforce an explicit character cap in Pydantic schemas, and no global rate limiter is configured.
 - **Single-instance startup migrations:** `backend/Dockerfile` runs `alembic upgrade head` on container start, which assumes a single Render Free instance rather than multi-replica horizontal scaling.
-- **Redesigned frontend deployment pending:** The Render backend (`https://equipment-rental-api-tkt1.onrender.com`), Neon database, and Vercel deployment (`https://equipment-rental-desk-lyart.vercel.app`) are live, while the redesigned frontend and M6 updates exist locally and await push and Vercel redeployment.
 
 ---
 

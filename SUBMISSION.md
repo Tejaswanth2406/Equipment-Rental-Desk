@@ -2,7 +2,7 @@
 
 ## A. What I built
 
-Equipment Rental Desk is a full-stack community tool library management system built with FastAPI, PostgreSQL, SQLAlchemy, Alembic, and Vue 3 TypeScript. All seven core business rules—item state transitions, 48-hour reservation expiry on reads and writes, 7-day rentals with IST calendar-day late fees capped at ₹200 and replacement value, the 3-active-loan limit, ₹100 balance and 14-day overdue blocks, return fee settlement, and reversible member suspension—are enforced in backend domain and service layers. The Vue frontend covers inventory search and filtering, state-driven item detail actions, member statements with explicit eligibility explanations, overdue tracking, and payment recording. Automated tests verify domain boundaries, database constraints, multi-threaded PostgreSQL concurrency, API contracts, idempotent seeding, and frontend views. Docker Compose, Render, Vercel, Neon migration/seed scripts, and GitHub Actions CI are committed (`af10f79`, `d317008`); the Render backend and seeded Neon database are live, Vercel is connected, and the redesigned M6 frontend awaits commit and Vercel redeploy.
+Equipment Rental Desk is a full-stack community tool library management system built with FastAPI, PostgreSQL, SQLAlchemy, Alembic, and Vue 3 TypeScript. All seven core business rules—item state transitions, 48-hour reservation expiry on reads and writes, 7-day rentals with IST calendar-day late fees capped at ₹200 and replacement value, the 3-active-loan limit, ₹100 balance and 14-day overdue blocks, return fee settlement, and reversible member suspension—are enforced in backend domain and service layers. The Vue frontend covers inventory search and filtering, state-driven item detail actions, member statements with explicit eligibility explanations, overdue tracking, and payment recording. Automated tests verify domain boundaries, database constraints, multi-threaded PostgreSQL concurrency, API contracts, idempotent seeding, and frontend views. Docker Compose, Render, Vercel, Neon migration/seed scripts, and GitHub Actions CI are committed (`af10f79`, `d317008`); M6 is committed as `d8eb8e5`. The public Vercel UI serves asset hashes matching the current local production build; the deployment SHA and project settings remain unverified without dashboard access.
 
 ## B. Three design decisions
 
@@ -34,10 +34,11 @@ The hardest part was eliminating race conditions and stale reads across concurre
 ## D. How I handle failure
 
 Every layer fails explicitly and preserves transactional consistency:
-- **Bad request (`422`):** Pydantic schemas (`extra="forbid"`, `StrictInt`) and FastAPI `RequestValidationError` return a structured `{"error": {"code": "request_validation_error", ...}}` envelope before reaching services.
-- **Rule violation (`403` / `409`):** Domain exceptions (`MemberIneligible`, `ItemUnavailable`, `ReservationExpired`, `ReservationNotOwned`, `PaymentExceedsBalance`) roll back the session, log at `WARNING` with `request_id` and entity IDs, and map to deterministic HTTP codes in `backend/app/api/errors.py`.
-- **Database error (`409` / rollback):** `uq_loans_active_item` `IntegrityError` converts to `ConcurrentOperation` (`409`), while check-constraint or type errors trigger automatic `session.rollback()`.
-- **Unexpected exception (`500`):** `handle_unexpected_error` logs `error_type`, `method`, `path`, and `request_id` server-side at `ERROR` and returns a sanitized `internal_server_error` JSON payload without stack traces or secrets.
+- **Bad request (`422`):** Pydantic and FastAPI validation return the structured `request_validation_error` envelope before reaching services.
+- **Rule violation (`403` / `409`):** Typed domain exceptions roll back the session, log a warning with request/entity IDs, and map to stable HTTP errors in `backend/app/api/errors.py`.
+- **Database error (`409` / rollback):** Active-item uniqueness conflicts map to `ConcurrentOperation`; other database failures roll back the session.
+- **Unexpected exception (`500`):** The handler logs error type, method, path, and request ID, then returns a sanitized response without stack traces or secrets.
+- **Frontend deployment:** The UI at `https://equipment-rental-desk-alpha.vercel.app` serves the M6 CSS and JavaScript asset hashes matching the current local production build. The Render API health and items endpoints returned HTTP 200, and its CORS preflight allows the Vercel origin. The exact Vercel deployment SHA and dashboard settings remain unverified.
 
 ## E. Milestone log
 
@@ -49,7 +50,7 @@ Every layer fails explicitly and preserves transactional consistency:
 | M3 — API | Committed (2026-12-08) | `694fd1c` |
 | M4 — UI | Committed (2026-12-08) | `c2e0621` |
 | M5 — Deployment | Committed (2026-12-09) | `af10f79`, `d317008` |
-| M6 — Documentation | In progress locally | Uncommitted |
+| M6 — Documentation | Committed (2026-12-09) | `d8eb8e5` |
 
 ## F. If I had two more days
 
@@ -71,6 +72,6 @@ Every layer fails explicitly and preserves transactional consistency:
 | API design | 4 | Resource-oriented `/api/v1` endpoints, OpenAPI docs, and pagination; lacks statement pagination and aggregate dashboard summary. |
 | UI usability | 4 | Core flows, state-aware actions, eligibility explanations, and responsive CSS verified with 47 Vitest tests; no browser E2E suite yet. |
 | Testing | 5 | 119 backend tests (95% branch-aware coverage, 89%–100% on rules/services) plus 47 frontend unit/component tests. |
-| Deployment and operability | 4 | Dockerfiles, Compose, `render.yaml`, `vercel.json`, `migrate_and_seed.py`, and CI are committed (`af10f79`, `d317008`); Render API and Neon DB are live and seeded; redesigned UI awaits Vercel redeploy. |
-| Git hygiene | 4 | Clean M0–M5 milestone commits (`52149cf`..`d317008`) with `.env` excluded; M6 UI/docs work remains uncommitted pending developer review, push, and `v1.0` tag. |
-| Documentation and write-up | 4 | Follows Section 6/7 structure with verified coverage, live backend/DB status, and reconstructed AI log; awaiting final M6 commit hash and Vercel redeploy verification. |
+| Deployment and operability | 3 | Dockerfiles, Compose, provider configs, seed script, and CI are committed; Render API and Neon DB are live and seeded. The Vercel UI serves assets matching the current local production build; its exact deployment SHA/settings still need dashboard verification. |
+| Git hygiene | 4 | M0–M6 milestone commits are present (`52149cf`..`d8eb8e5`) with `.env` excluded; the deployment-investigation documentation update is uncommitted and the final `v1.0` tag remains to be created. |
+| Documentation and write-up | 4 | Follows Section 6/7 structure, reports verified coverage and current deployment checks, and includes a reconstructed AI log; final review and tag remain. |
