@@ -345,4 +345,4 @@ All business endpoints are prefixed with `/api/v1`. Interactive Swagger UI is se
 
 ## 12. AI and third-party usage
 
-During M0–M3, the author implemented the project manually over approximately eight hours, using ChatGPT for assistance and running commands in the terminal. AI assistance was also used for later implementation review, test refinement, deployment configuration, and documentation. Suggested code and configuration were reviewed; verification commands and results are listed in [PROMPTS.md](./PROMPTS.md). Third-party libraries are pinned in `pyproject.toml`, `uv.lock`, and `frontend/package.json`.
+During M0–M3,implemented the project manually over approximately eight hours, using ChatGPT for assistance and running commands in the terminal. AI assistance was also used for later implementation review, test refinement, deployment configuration, and documentation. Suggested code and configuration were reviewed; verification commands and results are listed in [PROMPTS.md](./PROMPTS.md). Third-party libraries are pinned in `pyproject.toml`, `uv.lock`, and `frontend/package.json`.
