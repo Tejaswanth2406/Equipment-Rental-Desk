@@ -1,55 +1,52 @@
 # AI Prompt Log
 
-This file records AI assistance used during development in chronological order. Every generated artifact was reviewed, edited where needed, and verified with automated tests and builds before acceptance.
+This file summarizes AI assistance used during development. The author implemented M0–M3 manually over approximately eight hours, using ChatGPT for assistance and running commands in the terminal. The milestone entries distinguish that assistance from the author's implementation and verification work.
 
 ---
 
-## M0–M4 (Representative Prompts Reconstructed From Repository History — 2026-12-08)
-
-> [!NOTE]
-> Original M0–M4 prompts were not archived. The prompt text below is representative reconstruction based on the committed Git history (`52149cf`..`c2e0621`) and `docs/`; it is not a verbatim transcript or a claim that these exact words were used.
+## M0–M4 — Prompt Summaries (2026-12-08)
 
 ### 1. M0 — Repository Scaffold & Tooling (`52149cf`)
 - **Date:** 2026-12-08
-- **Tool:** AI Coding Assistant
+- **Tool / workflow:** ChatGPT for assistance; implementation and terminal commands by hand.
 - **Purpose:** Establish repository layout, Python 3.12 (`pyproject.toml`, `uv.lock`, Ruff, pytest), FastAPI entry skeleton, Vue 3 + TypeScript + Vite scaffold, `.env.example`, `.gitignore`, and documentation templates.
-- **Representative reconstructed prompt (not verbatim):**
+- **Prompt summary:**
   > Set up a clean equipment-rental monorepo with separate `backend/`, `frontend/`, `docs/`, and `scripts/` directories. Scaffold a Python 3.12 FastAPI backend and a Vue 3 + TypeScript + Vite frontend. Add the initial project configuration for dependency management, linting, tests, environment examples, and documentation; keep secrets out of Git.
-- **Output used, edited, or rejected:** Reviewed and adjusted configuration (`pyproject.toml` Ruff/pytest paths, `.gitignore` rules) to match local environment.
+- **Implementation and assistance:** Manually scaffolded and configured the repository, using ChatGPT for setup guidance and running the tooling in the terminal.
 - **Verification performed:** `uv sync`, `uv run ruff check backend`, `npm run build`.
 
 ### 2. M1 — Domain Models, Migrations & Seed Foundation (`731507e`)
 - **Date:** 2026-12-08
-- **Tool:** AI Coding Assistant
+- **Tool / workflow:** ChatGPT for assistance; implementation and terminal commands by hand.
 - **Purpose:** Implement SQLAlchemy models (`Member`, `Item`, `Loan`, `Payment`), PostgreSQL check constraints and partial unique index `uq_loans_active_item`, Alembic initial and timestamp-order migrations, deterministic seed script (`seed.py`), and `compose.yml` PostgreSQL service.
-- **Representative reconstructed prompt (not verbatim):**
+- **Prompt summary:**
   > Model the rental domain with SQLAlchemy entities for members, equipment, loans, and payments. Store money as integer paise and timestamps as timezone-aware UTC values. Add PostgreSQL constraints and Alembic migrations for the required invariants, plus deterministic demo seed data and focused model, constraint, migration, and seed tests.
-- **Output used, edited, or rejected:** Edited migration `ee599dc5fc62_enforce_loan_timestamp_order.py` and `docs/m1-m2-business-rule-test-cases.md` after reviewing constraint edge cases.
+- **Implementation and assistance:** Manually implemented the models, migrations, and seed data, using ChatGPT for assistance with schema and constraint decisions.
 - **Verification performed:** `uv run alembic upgrade head`, `uv run pytest backend/tests/unit backend/tests/integration backend/tests/seed`.
 
 ### 3. M2 — Business Rules & Concurrency-Safe Services (`999f003`)
 - **Date:** 2026-12-08
-- **Tool:** AI Coding Assistant
+- **Tool / workflow:** ChatGPT for assistance; implementation and terminal commands by hand.
 - **Purpose:** Implement pure policy functions (`domain/policies.py`), typed domain errors (`domain/errors.py`), injectable UTC `Clock` (`domain/clock.py`), transactional services (`rentals.py`, `maintenance.py`, `members.py`, `payments.py`) with `SELECT ... FOR UPDATE`, and concurrency/boundary tests.
-- **Representative reconstructed prompt (not verbatim):**
+- **Prompt summary:**
   > Implement the Problem 1 business rules in domain policies and transactional services: expire reservations after 48 hours, set 7-day rental periods, calculate IST calendar-day late fees with the specified cap, enforce the active-loan and member-eligibility limits, handle returns and payments, and support reversible suspension and maintenance transitions. Use an injectable clock and database row locks to make boundary behavior deterministic and concurrent operations safe. Add focused boundary and concurrency tests.
-- **Output used, edited, or rejected:** Refined lock acquisition order (`Item` → `Member` → `Loan`) and post-lock clock capture after testing multi-threaded contention in `test_concurrency.py` (`docs/m2-architecture.md`).
+- **Implementation and assistance:** Manually implemented the domain policies and services, using ChatGPT to help reason through rule boundaries and concurrency behavior.
 - **Verification performed:** `uv run python backend/tests/prepare_concurrency_database.py`, `uv run pytest backend/tests/unit backend/tests/services backend/tests/integration`.
 
 ### 4. M3 — REST API, Error Handling & Test Clock (`694fd1c`)
 - **Date:** 2026-12-08
-- **Tool:** AI Coding Assistant
+- **Tool / workflow:** ChatGPT for assistance; implementation and terminal commands by hand.
 - **Purpose:** Expose `/api/v1` FastAPI routers (`members`, `items`, `loans`, `payments`), Pydantic strict schemas, centralized error-envelope exception handlers (`errors.py`), `X-Test-Clock` non-production dependency (`dependencies.py`), CORS validation, and API integration tests.
-- **Representative reconstructed prompt (not verbatim):**
+- **Prompt summary:**
   > Expose the rental services through versioned FastAPI routes for members, items, loans, and payments. Add strict request/response schemas, consistent JSON error envelopes, OpenAPI metadata, configured CORS, request IDs, and a test-clock header that is rejected in production. Cover the API contract and error cases with tests.
-- **Output used, edited, or rejected:** Edited schema validation and `X-Test-Clock` production guard (`403`) and documented frontend contract in `docs/m4-frontend-integration.md`.
+- **Implementation and assistance:** Manually wired the API routes and schemas, using ChatGPT for assistance with validation, error handling, and the production test-clock guard.
 - **Verification performed:** `uv run pytest backend/tests/api`, `uv run ruff check backend`.
 
 ### 5. M4 — Vue 3 Frontend & Integration (`c2e0621`)
 - **Date:** 2026-12-08
 - **Tool:** AI Coding Assistant
 - **Purpose:** Build the Vue 3 + TypeScript + Vite frontend (`DashboardView`, `EquipmentView`, `EquipmentDetailView`, `MembersView`, `MemberDetailView`, `RentalsView`, `PaymentsView`, `OverdueView`), typed API client (`src/api/`), paise/IST formatters, and Vitest + Vue Test Utils tests.
-- **Representative reconstructed prompt (not verbatim):**
+- **Prompt summary:**
   > Build the equipment-rental desk UI in Vue 3 and TypeScript with dashboard, equipment, member, rental, payment, and overdue workflows. Connect screens to the `/api/v1` API through a typed client; format dates and integer-paise amounts consistently; handle loading, errors, and empty states; prevent stale requests from replacing newer results; and add component and utility tests. Do not ship mocked production data.
 - **Output used, edited, or rejected:** Fixed stale pagination/statement request races and decimal paise validation (`views-corrections.test.ts`, `MembersView.test.ts`).
 - **Verification performed:** `npm test`, `npm run build`.

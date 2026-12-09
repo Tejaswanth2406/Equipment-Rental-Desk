@@ -4,6 +4,8 @@
 
 Equipment Rental Desk is a full-stack community tool library management system built with FastAPI, PostgreSQL, SQLAlchemy, Alembic, and Vue 3 TypeScript. All seven core business rules—item state transitions, 48-hour reservation expiry on reads and writes, 7-day rentals with IST calendar-day late fees capped at ₹200 and replacement value, the 3-active-loan limit, ₹100 balance and 14-day overdue blocks, return fee settlement, and reversible member suspension—are enforced in backend domain and service layers. The Vue frontend covers inventory search and filtering, state-driven item detail actions, member statements with explicit eligibility explanations, overdue tracking, and payment recording. Automated tests verify domain boundaries, database constraints, multi-threaded PostgreSQL concurrency, API contracts, idempotent seeding, and frontend views. Docker Compose, Render, Vercel, Neon migration/seed scripts, and GitHub Actions CI are committed (`af10f79`, `d317008`); M6 is committed as `d8eb8e5`. The public Vercel UI serves asset hashes matching the current local production build; the deployment SHA and project settings remain unverified without dashboard access.
 
+**Implementation and AI assistance:** I implemented M0–M3 manually over approximately eight hours, using ChatGPT for assistance and terminal commands for setup, implementation, and verification. The prompt log summarizes that assistance.
+
 ## B. Three design decisions
 
 ### Decision 1
