@@ -9,7 +9,6 @@
 ## 2. Live links
 
 - **UI URL:** https://equipment-rental-desk-alpha.vercel.app
-- **API base URL:** https://equipment-rental-api-tkt1.onrender.com/api/v1 *(live on Render Free)*
 - **API docs URL (Swagger UI):** https://equipment-rental-api-tkt1.onrender.com/docs
 - **Health check URL:** https://equipment-rental-api-tkt1.onrender.com/health
 - **Authentication:** Not implemented (demonstration API with fictional seeded data; no login credentials required).
