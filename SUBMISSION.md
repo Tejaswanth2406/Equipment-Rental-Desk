@@ -1,60 +1,76 @@
-﻿# Submission
+# Submission
 
 ## A. What I built
 
-Pending implementation.
+Equipment Rental Desk is a full-stack community tool library management system built with FastAPI, PostgreSQL, SQLAlchemy, Alembic, and Vue 3 TypeScript. All seven core business rules—item state transitions, 48-hour reservation expiry on reads and writes, 7-day rentals with IST calendar-day late fees capped at ₹200 and replacement value, the 3-active-loan limit, ₹100 balance and 14-day overdue blocks, return fee settlement, and reversible member suspension—are enforced in backend domain and service layers. The Vue frontend covers inventory search and filtering, state-driven item detail actions, member statements with explicit eligibility explanations, overdue tracking, and payment recording. Automated tests verify domain boundaries, database constraints, multi-threaded PostgreSQL concurrency, API contracts, idempotent seeding, and frontend views. Docker Compose, Render, Vercel, Neon migration/seed scripts, and GitHub Actions CI are committed (`af10f79`, `d317008`); the Render backend and seeded Neon database are live, Vercel is connected, and the redesigned M6 frontend awaits commit and Vercel redeploy.
 
 ## B. Three design decisions
 
 ### Decision 1
 
-- Decision:
-- Alternative:
-- Why:
-- Cost:
+- **Decision:** Store `Member.fee_balance_paise` as an integer ledger column updated transactionally on returns and payments, alongside `Loan.fee_charged_paise` and `Payment.amount_paise`.
+- **Alternative:** Recompute balances dynamically via `SUM(fee_charged_paise) - SUM(amount_paise)`.
+- **Why:** Updating a single locked `Member` row with `SELECT ... FOR UPDATE` prevents concurrent payment over-settlement, allows non-zero opening balances without fabricating loan rows, and guarantees `fee_balance_paise >= 0` at the database level.
+- **Cost:** Requires strict transactional discipline because balance mutations bypassing services would diverge from loan/payment sums.
 
 ### Decision 2
 
-- Decision:
-- Alternative:
-- Why:
-- Cost:
+- **Decision:** Enforce reservation expiry lazily during read and write operations (`get_item`, `list_items`, `reserve`, `checkout`, `cancel_reservation`) rather than relying on a background cron job.
+- **Alternative:** Run a periodic scheduler to expire rows every minute.
+- **Why:** Lazy expiry guarantees strong consistency at the exact 48-hour boundary without scheduler drift, works seamlessly on free-tier hosting that sleeps when idle, and supports deterministic `X-Test-Clock` testing.
+- **Cost:** `GET /items` and `GET /items/{id}` perform short write transactions when expired reservations are found.
 
 ### Decision 3
 
-- Decision:
-- Alternative:
-- Why:
-- Cost:
+- **Decision:** Lock entities in a strict global order (`Item` → `Member` → `Loan`) using `SELECT ... FOR UPDATE` and enforce single active loan per item with a PostgreSQL partial unique index (`uq_loans_active_item`).
+- **Alternative:** Rely on optimistic retries or Python-level locks.
+- **Why:** In-process locks fail across workers, whereas deterministic row-lock ordering eliminates deadlocks between concurrent checkout, cancellation, expiry, and maintenance requests while keeping transactions serialized cleanly at PostgreSQL's boundary.
+- **Cost:** Bulk expiry must collect candidate IDs first and lock one item at a time to avoid deadlock cycles.
 
 ## C. The hardest part
 
-Pending implementation. Reference relevant Git commit hashes.
+The hardest part was eliminating race conditions and stale reads across concurrent state transitions and `X-Test-Clock` timing (`731507e`, `999f003`, `694fd1c`). Initially, transactions captured timestamps before acquiring `SELECT ... FOR UPDATE` locks, meaning a checkout or payment waiting on a lock could evaluate rules against a pre-lock instant, and bulk expiry risked deadlocking with maintenance transitions. Moving clock reads inside the locked transaction (`current_time(self._clock)` after `lock_member`/`lock_item`) and enforcing `Item` → `Member` → `Loan` lock ordering fixed both bugs, verified by `backend/tests/integration/test_concurrency.py`. Later, `test_seed_is_idempotent_and_reconciles_data` failed because `db_session` ran against the local development database containing staff-modified maintenance states and demo opening balances; isolating seed tests inside the rolled-back transaction and explicitly modeling `OPENING_BALANCES_PAISE` resolved it without overwriting user data.
 
 ## D. How I handle failure
 
-Pending implementation.
+Every layer fails explicitly and preserves transactional consistency:
+- **Bad request (`422`):** Pydantic schemas (`extra="forbid"`, `StrictInt`) and FastAPI `RequestValidationError` return a structured `{"error": {"code": "request_validation_error", ...}}` envelope before reaching services.
+- **Rule violation (`403` / `409`):** Domain exceptions (`MemberIneligible`, `ItemUnavailable`, `ReservationExpired`, `ReservationNotOwned`, `PaymentExceedsBalance`) roll back the session, log at `WARNING` with `request_id` and entity IDs, and map to deterministic HTTP codes in `backend/app/api/errors.py`.
+- **Database error (`409` / rollback):** `uq_loans_active_item` `IntegrityError` converts to `ConcurrentOperation` (`409`), while check-constraint or type errors trigger automatic `session.rollback()`.
+- **Unexpected exception (`500`):** `handle_unexpected_error` logs `error_type`, `method`, `path`, and `request_id` server-side at `ERROR` and returns a sanitized `internal_server_error` JSON payload without stack traces or secrets.
 
 ## E. Milestone log
 
-| Milestone | Date | Commit hash |
+| Milestone | Status / Date completed | Commit hash |
 |---|---|---|
-| M0 | Pending | Pending |
-| M1 | Pending | Pending |
-| M2 | Pending | Pending |
-| M3 | Pending | Pending |
-| M4 | Pending | Pending |
-| M5 | Pending | Pending |
-| M6 | Pending | Pending |
+| M0 — Scaffold | Committed (2026-12-08) | `52149cf` |
+| M1 — Domain model | Committed (2026-12-08) | `731507e` |
+| M2 — Business rules | Committed (2026-12-08) | `999f003` |
+| M3 — API | Committed (2026-12-08) | `694fd1c` |
+| M4 — UI | Committed (2026-12-08) | `c2e0621` |
+| M5 — Deployment | Committed (2026-12-09) | `af10f79`, `d317008` |
+| M6 — Documentation | In progress locally | Uncommitted |
 
 ## F. If I had two more days
 
-1. Pending.
-2. Pending.
-3. Pending.
-4. Pending.
-5. Pending.
+1. **Add authentication and role-based access control** so member vs. volunteer-desk actions use verified identities rather than client-supplied `member_id`.
+2. **Paginate member statements and add a backend dashboard summary endpoint** so large histories and inventories scale beyond the current 100-record dashboard slice.
+3. **Add Playwright end-to-end tests** running the real Vue frontend against Dockerized FastAPI + PostgreSQL in CI.
+4. **Move migrations out of container startup** into a dedicated pre-deploy release job so multi-instance scaling cannot race on `alembic upgrade head`.
+5. **Add an immutable audit-event table** recording who placed/cleared maintenance, suspended members, and adjusted balances.
 
 ## G. Self-assessment
 
-Pending implementation.
+| Criterion | Score (1–5) | Justification |
+|---|---|---|
+| Business logic correctness | 5 | All 7 rules, integer-paise math, IST calendar rounding, and concurrency edge cases are enforced in `domain/` and `services/`. |
+| Code clarity and structure | 5 | Clean separation across `api/`, `services/`, `domain/`, and `models/`, passing `ruff check` and `ruff format --check`. |
+| Error and exception handling | 5 | Distinct domain exceptions map consistently to `403`/`404`/`409`/`422`/`500` JSON envelopes with transactional rollback. |
+| Logging and observability | 4 | Structured JSON logs include `timestamp`, `level`, `request_id`, and entity IDs with `WARNING` rejections; no external APM sink yet. |
+| Data modelling and persistence | 5 | Strict PostgreSQL check constraints, `uq_loans_active_item` partial index, UTC timestamps, and Alembic migrations. |
+| API design | 4 | Resource-oriented `/api/v1` endpoints, OpenAPI docs, and pagination; lacks statement pagination and aggregate dashboard summary. |
+| UI usability | 4 | Core flows, state-aware actions, eligibility explanations, and responsive CSS verified with 47 Vitest tests; no browser E2E suite yet. |
+| Testing | 5 | 119 backend tests (95% branch-aware coverage, 89%–100% on rules/services) plus 47 frontend unit/component tests. |
+| Deployment and operability | 4 | Dockerfiles, Compose, `render.yaml`, `vercel.json`, `migrate_and_seed.py`, and CI are committed (`af10f79`, `d317008`); Render API and Neon DB are live and seeded; redesigned UI awaits Vercel redeploy. |
+| Git hygiene | 4 | Clean M0–M5 milestone commits (`52149cf`..`d317008`) with `.env` excluded; M6 UI/docs work remains uncommitted pending developer review, push, and `v1.0` tag. |
+| Documentation and write-up | 4 | Follows Section 6/7 structure with verified coverage, live backend/DB status, and reconstructed AI log; awaiting final M6 commit hash and Vercel redeploy verification. |

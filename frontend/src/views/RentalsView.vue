@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { listItems, reserveItem, checkoutItem } from '../api/items'
 import { listMembers, getMemberStatement } from '../api/members'
 import { returnLoan, cancelLoan } from '../api/loans'
@@ -9,7 +9,7 @@ import type { Member, MemberStatement } from '../types/member'
 import LoadingState from '../components/common/LoadingState.vue'
 import EmptyState from '../components/common/EmptyState.vue'
 import AppAlert from '../components/common/AppAlert.vue'
-import { formatStatus } from '../utils/status'
+import { formatEligibilityReason, formatStatus } from '../utils/status'
 import { formatDateTime } from '../utils/date'
 
 const items = ref<Item[]>([])
@@ -24,23 +24,34 @@ const busy = ref(false)
 const error = ref('')
 const success = ref('')
 let statementRequest = 0
+let initialRequest = 0
 
-onMounted(async () => {
+const activeLoans = computed(
+  () => statement.value?.loans.filter(({ loan }) => loan.status === 'RESERVED' || loan.status === 'CHECKED_OUT') ?? [],
+)
+
+async function loadInitial() {
+  const request = ++initialRequest
   loading.value = true
   error.value = ''
   try {
-    ;[items.value, members.value] = await Promise.all([
+    const [loadedItems, loadedMembers] = await Promise.all([
       listItems({ limit: 100, offset: 0 }),
       listMembers({ limit: 100, offset: 0 }),
     ])
+    if (request !== initialRequest) return
+    items.value = loadedItems
+    members.value = loadedMembers
   } catch (caught) {
-    error.value = caught instanceof ApiError ? caught.message : 'Unable to load rental data.'
+    if (request === initialRequest) {
+      error.value = caught instanceof ApiError ? caught.message : 'Unable to load rental data.'
+    }
   } finally {
-    loading.value = false
+    if (request === initialRequest) loading.value = false
   }
-})
+}
 
-watch(memberId, async (id) => {
+async function loadMemberStatement(id: string) {
   const request = ++statementRequest
   statement.value = null
   error.value = ''
@@ -51,14 +62,30 @@ watch(memberId, async (id) => {
   statementLoading.value = true
   try {
     const result = await getMemberStatement(id)
-    if (request === statementRequest) statement.value = result
+    if (request === statementRequest && memberId.value === id) statement.value = result
   } catch (caught) {
-    if (request === statementRequest) {
+    if (request === statementRequest && memberId.value === id) {
       error.value = caught instanceof ApiError ? caught.message : 'Unable to load member rentals.'
     }
   } finally {
     if (request === statementRequest) statementLoading.value = false
   }
+}
+
+async function refreshWorkspace() {
+  if (loading.value || statementLoading.value || busy.value) return
+  const selectedMemberId = memberId.value
+  if (selectedMemberId) {
+    await Promise.all([loadInitial(), loadMemberStatement(selectedMemberId)])
+  } else {
+    await loadInitial()
+  }
+}
+
+onMounted(loadInitial)
+
+watch(memberId, (id) => {
+  void loadMemberStatement(id)
 })
 
 async function performItemAction() {
@@ -140,8 +167,16 @@ async function refreshData(selectedMemberId: string) {
 
 <template>
   <div class="page">
-    <div class="page-heading"><div><p class="eyebrow">Operations</p><h1>Rentals</h1></div></div>
-    <AppAlert v-if="error" type="error" :message="error" />
+    <div class="page-heading">
+      <div><p class="eyebrow">Operations</p><h1>Rentals</h1></div>
+      <button class="button" type="button" :disabled="loading || statementLoading || busy" @click="refreshWorkspace">
+        {{ loading ? 'Refreshing...' : 'Refresh' }}
+      </button>
+    </div>
+    <div v-if="error" class="alert-row">
+      <AppAlert type="error" :message="error" />
+      <button v-if="!items.length && !members.length" class="button small" type="button" :disabled="loading" @click="refreshWorkspace">Retry</button>
+    </div>
     <AppAlert v-if="success" type="success" :message="success" />
     <LoadingState v-if="loading" />
     <div v-else class="panel">
@@ -155,7 +190,7 @@ async function refreshData(selectedMemberId: string) {
         <label>Member
           <select v-model="memberId" :disabled="busy">
             <option value="">Select member</option>
-            <option v-for="member in members" :key="member.id" :value="member.id">{{ member.name }}</option>
+            <option v-for="member in members" :key="member.id" :value="member.id">{{ member.name }} ({{ formatStatus(member.status) }})</option>
           </select>
         </label>
         <label>Equipment
@@ -165,21 +200,34 @@ async function refreshData(selectedMemberId: string) {
           </select>
         </label>
       </div>
+      <div v-if="statement && statement.eligibility_reasons.length" class="alert alert-info" role="status">
+        <strong>Selected member cannot currently take a new rental:</strong>
+        <ul class="eligibility-list">
+          <li v-for="reason in statement.eligibility_reasons" :key="reason">{{ formatEligibilityReason(reason) }}</li>
+        </ul>
+        <RouterLink class="inline-action-link" :to="`/members/${statement.member.id}`">View member details</RouterLink>
+      </div>
       <button class="button primary" type="button" :disabled="busy" @click="performItemAction">
         {{ busy ? 'Processing...' : 'Perform action' }}
       </button>
+      <p class="data-note">Dropdown lists reflect the first 100 equipment and 100 member records returned by the API.</p>
     </div>
     <LoadingState v-if="statementLoading" label="Loading member rentals..." />
     <article v-else-if="statement" class="panel section-panel">
       <h2>Active rentals for {{ statement.member.name }}</h2>
-      <EmptyState v-if="!statement.loans.some(({ loan }) => loan.status === 'RESERVED' || loan.status === 'CHECKED_OUT')" title="No active rentals" />
+      <EmptyState v-if="!activeLoans.length" title="No active rentals" />
       <div v-else class="table-wrap">
         <table>
           <thead><tr><th>Item</th><th>Status</th><th>Reserved / due</th><th>Actions</th></tr></thead>
           <tbody>
-            <tr v-for="entry in statement.loans.filter(({ loan }) => loan.status === 'RESERVED' || loan.status === 'CHECKED_OUT')" :key="entry.loan.id">
-              <td>{{ entry.item.name }}</td>
-              <td>{{ formatStatus(entry.loan.status) }}</td>
+            <tr v-for="entry in activeLoans" :key="entry.loan.id">
+              <td><RouterLink :to="`/equipment/${entry.item.id}`"><strong>{{ entry.item.name }}</strong></RouterLink></td>
+              <td>
+                <div class="row-actions">
+                  <span class="status" :class="entry.loan.status.toLowerCase()">{{ formatStatus(entry.loan.status) }}</span>
+                  <span v-if="entry.overdue" class="status overdue">Overdue</span>
+                </div>
+              </td>
               <td>{{ entry.loan.due_at ? formatDateTime(entry.loan.due_at) : formatDateTime(entry.loan.reserved_at) }}</td>
               <td>
                 <button v-if="entry.loan.status === 'CHECKED_OUT'" class="button small" type="button" :disabled="busy" @click="returnLoanById(entry.loan.id)">

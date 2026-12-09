@@ -217,6 +217,55 @@ describe('rental workflows', () => {
     expect(wrapper.text()).toContain('Loan cannot be returned.')
     expect((wrapper.findAll('select')[1].element as HTMLSelectElement).value).toBe('member-1')
   })
+
+  it('shows pre-submission eligibility warnings and overdue badges in active rentals', async () => {
+    const overdueEntry = {
+      ...loan('checked-overdue', 'CHECKED_OUT', 'item-2'),
+      overdue: true,
+    }
+    vi.mocked(getMemberStatement).mockResolvedValue({
+      ...statement('member-1', 15000),
+      eligibility_reasons: ['outstanding balance exceeds 10000 paise'],
+      loans: [overdueEntry],
+    })
+    const wrapper = mountView(RentalsView)
+    await flushPromises()
+    await wrapper.findAll('select')[1].setValue('member-1')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Selected member cannot currently take a new rental')
+    expect(wrapper.text()).toContain('Unpaid balance exceeds ₹100.00')
+    expect(wrapper.find('.status.overdue').text()).toBe('Overdue')
+  })
+
+  it('refreshes equipment, members, and the currently selected member statement on Refresh', async () => {
+    vi.mocked(getMemberStatement)
+      .mockResolvedValueOnce(statement('member-1', 0))
+      .mockResolvedValueOnce({
+        ...statement('member-1', 5000),
+        loans: [loan('checked-refreshed', 'CHECKED_OUT', 'item-7')],
+      })
+    const wrapper = mountView(RentalsView)
+    await flushPromises()
+    expect(listItems).toHaveBeenCalledTimes(1)
+    expect(listMembers).toHaveBeenCalledTimes(1)
+    expect(getMemberStatement).not.toHaveBeenCalled()
+
+    await wrapper.findAll('select')[1].setValue('member-1')
+    await flushPromises()
+    expect(getMemberStatement).toHaveBeenCalledTimes(1)
+
+    const refreshButton = wrapper.findAll('button').find((button) => button.text() === 'Refresh')
+    expect(refreshButton).toBeDefined()
+    await refreshButton!.trigger('click')
+    await flushPromises()
+
+    expect(listItems).toHaveBeenCalledTimes(2)
+    expect(listMembers).toHaveBeenCalledTimes(2)
+    expect(getMemberStatement).toHaveBeenCalledTimes(2)
+    expect(getMemberStatement).toHaveBeenLastCalledWith('member-1')
+    expect(wrapper.text()).toContain('Equipment item-7')
+  })
 })
 
 describe('payment workflow', () => {
@@ -435,6 +484,30 @@ describe('equipment workflow', () => {
     await flushPromises()
     expect(wrapper.text()).toContain('Equipment unavailable.')
   })
+
+  it('filters equipment by status and displays modal-scoped validation errors', async () => {
+    vi.mocked(listItems)
+      .mockResolvedValueOnce([item('i1', 'AVAILABLE'), item('i2', 'RESERVED')])
+      .mockResolvedValueOnce([item('i1', 'AVAILABLE')])
+      .mockResolvedValueOnce([item('i1', 'AVAILABLE'), item('i2', 'RESERVED'), item('i3', 'UNDER_MAINTENANCE')])
+
+    const wrapper = mountView(EquipmentView)
+    await flushPromises()
+
+    await wrapper.find('.filter-bar select').setValue('AVAILABLE')
+    await flushPromises()
+    expect(vi.mocked(listItems).mock.calls.at(-1)?.[0]).toMatchObject({ available_only: true })
+
+    await wrapper.find('.filter-bar select').setValue('UNDER_MAINTENANCE')
+    await flushPromises()
+    expect(vi.mocked(listItems).mock.calls.at(-1)?.[0]).toMatchObject({ available_only: false, limit: 100 })
+    expect(wrapper.text()).toContain('Equipment i3')
+    expect(wrapper.text()).not.toContain('Equipment i1')
+
+    await wrapper.find('button.primary').trigger('click')
+    await wrapper.find('.modal form').trigger('submit')
+    expect(wrapper.find('.modal .alert-error').text()).toContain('positive replacement value')
+  })
 })
 
 describe('equipment detail view', () => {
@@ -480,6 +553,15 @@ describe('equipment detail view', () => {
     const wrapper = mountView(EquipmentDetailView)
     await flushPromises()
     expect(wrapper.text()).toContain('Equipment service is unavailable.')
+    expect(wrapper.findAll('button').some((button) => button.text() === 'Retry')).toBe(true)
+  })
+
+  it('explains why maintenance equipment cannot be reserved or checked out', async () => {
+    vi.mocked(getItem).mockResolvedValue(item('item-1', 'UNDER_MAINTENANCE'))
+    const wrapper = mountView(EquipmentDetailView)
+    await flushPromises()
+    expect(wrapper.text()).toContain('under maintenance and cannot be reserved or checked out')
+    expect(wrapper.findAll('button').some((button) => button.text() === 'Release maintenance')).toBe(true)
   })
 })
 
@@ -553,6 +635,22 @@ describe('member detail view', () => {
     expect(wrapper.find('.modal').exists()).toBe(true)
     expect((wrapper.find('.modal button[type="submit"]').element as HTMLButtonElement).disabled).toBe(false)
   })
+
+  it('displays readable eligibility explanations and clickable equipment links', async () => {
+    route.params.id = 'member-1'
+    vi.mocked(getMemberStatement).mockResolvedValue({
+      ...statement('member-1', 15000, 'SUSPENDED'),
+      eligibility_reasons: ['member is suspended', 'outstanding balance exceeds 10000 paise'],
+      loans: [loan('loan-1', 'CHECKED_OUT', 'item-9')],
+    })
+    const wrapper = mountView(MemberDetailView)
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Why this member cannot borrow:')
+    expect(wrapper.text()).toContain('Account is suspended.')
+    expect(wrapper.text()).toContain('Unpaid balance exceeds ₹100.00.')
+    expect(wrapper.find('a[href="/equipment/item-9"]').exists()).toBe(true)
+  })
 })
 
 describe('overdue resolution', () => {
@@ -574,5 +672,30 @@ describe('overdue resolution', () => {
     expect(getItem).toHaveBeenCalledWith('item-1')
     expect(wrapper.text()).toContain('Member member-1')
     expect(wrapper.text()).toContain('Equipment item-1')
+    expect(wrapper.text()).toContain('overdue')
+    expect(wrapper.find('a[href="/members/member-1"]').exists()).toBe(true)
+    expect(wrapper.find('a[href="/equipment/item-1"]').exists()).toBe(true)
+  })
+})
+
+describe('modal and payment helpers', () => {
+  it('closes AppModal on Escape key and cleans up the listener on unmount', async () => {
+    const { default: AppModal } = await import('../components/common/AppModal.vue')
+    const removeSpy = vi.spyOn(window, 'removeEventListener')
+    const wrapper = mount(AppModal, { props: { open: true, title: 'Test modal' } })
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    expect(wrapper.emitted('close')).toHaveLength(1)
+    wrapper.unmount()
+    expect(removeSpy).toHaveBeenCalledWith('keydown', expect.any(Function))
+  })
+
+  it('allows filling the full outstanding balance in PaymentsView', async () => {
+    const wrapper = mountView(PaymentsView)
+    await flushPromises()
+    await wrapper.find('select').setValue('member-1')
+    await flushPromises()
+    expect(wrapper.text()).toContain('₹5.00')
+    await wrapper.findAll('button').find((button) => button.text() === 'Fill full balance')?.trigger('click')
+    expect((wrapper.find('input[inputmode="decimal"]').element as HTMLInputElement).value).toBe('5.00')
   })
 })

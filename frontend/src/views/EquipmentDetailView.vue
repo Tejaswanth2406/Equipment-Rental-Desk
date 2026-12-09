@@ -22,13 +22,23 @@ const error = ref('')
 const success = ref('')
 const notFound = ref(false)
 const needsMember = computed(() => item.value?.status === 'AVAILABLE' || item.value?.status === 'RESERVED')
+const statusExplanation = computed(() => {
+  if (!item.value) return ''
+  if (item.value.status === 'UNDER_MAINTENANCE') {
+    return 'This item is under maintenance and cannot be reserved or checked out until staff releases maintenance.'
+  }
+  if (item.value.status === 'CHECKED_OUT') {
+    return 'This item is currently checked out. Staff can place it under maintenance or process its return from Rentals.'
+  }
+  return ''
+})
 let itemRequest = 0
 
-watch(() => route.params.id, async (id) => {
+async function refreshAll(id: string) {
   const request = ++itemRequest
   selectedMemberId.value = ''
   members.value = []
-  await loadItem(String(id), request)
+  await loadItem(id, request)
   if (request === itemRequest && needsMember.value) {
     try {
       members.value = await listMembers({ limit: 100, offset: 0 })
@@ -38,6 +48,10 @@ watch(() => route.params.id, async (id) => {
       }
     }
   }
+}
+
+watch(() => route.params.id, (id) => {
+  void refreshAll(String(id))
 }, { immediate: true })
 
 async function loadItem(id: string, request = ++itemRequest) {
@@ -74,7 +88,7 @@ async function runMemberAction(action: 'reserve' | 'checkout') {
     if (action === 'reserve') await reserveItem(item.value.id, selectedMemberId.value)
     else await checkoutItem(item.value.id, selectedMemberId.value)
     success.value = action === 'reserve' ? 'Reservation created successfully.' : 'Equipment checked out successfully.'
-    await loadItem(String(route.params.id))
+    await refreshAll(String(route.params.id))
   } catch (caught) {
     error.value = caught instanceof ApiError ? caught.message : 'The rental operation failed.'
   } finally {
@@ -95,7 +109,7 @@ async function changeMaintenance(release: boolean) {
     if (release) await releaseMaintenance(item.value.id)
     else await placeMaintenance(item.value.id)
     success.value = release ? 'Maintenance released successfully.' : 'Equipment placed under maintenance.'
-    await loadItem(String(route.params.id))
+    await refreshAll(String(route.params.id))
   } catch (caught) {
     error.value = caught instanceof ApiError ? caught.message : 'Unable to update maintenance state.'
   } finally {
@@ -108,7 +122,12 @@ async function changeMaintenance(release: boolean) {
   <div class="page">
     <div class="page-heading">
       <div><p class="eyebrow">Inventory details</p><h1>{{ item?.name ?? 'Equipment' }}</h1></div>
-      <RouterLink class="button" to="/equipment">Back to equipment</RouterLink>
+      <div class="row-actions">
+        <button class="button" type="button" :disabled="loading || busy" @click="refreshAll(String(route.params.id))">
+          {{ loading ? 'Refreshing...' : 'Refresh' }}
+        </button>
+        <RouterLink class="button" to="/equipment">Back to equipment</RouterLink>
+      </div>
     </div>
     <LoadingState v-if="loading" label="Loading equipment details..." />
     <EmptyState v-else-if="notFound" title="Equipment not found" description="This item may have been removed or the ID is invalid." />
@@ -127,14 +146,16 @@ async function changeMaintenance(release: boolean) {
       </article>
       <article class="panel section-panel">
         <h2>Available actions</h2>
+        <p v-if="statusExplanation" class="data-note">{{ statusExplanation }}</p>
         <div v-if="needsMember" class="form action-form">
           <label>Member
             <select v-model="selectedMemberId" :disabled="busy">
               <option value="">Select member</option>
-              <option v-for="member in members" :key="member.id" :value="member.id">{{ member.name }} ({{ member.status }})</option>
+              <option v-for="member in members" :key="member.id" :value="member.id">{{ member.name }} ({{ formatStatus(member.status) }})</option>
             </select>
           </label>
           <p v-if="item.status === 'RESERVED'" class="data-note">The API verifies that the selected member owns the active reservation.</p>
+          <p class="data-note">Member list reflects the first 100 member records returned by the API.</p>
         </div>
         <div class="row-actions">
           <button v-if="item.status === 'AVAILABLE'" class="button primary" type="button" :disabled="busy" @click="runMemberAction('reserve')">Reserve</button>
@@ -145,6 +166,9 @@ async function changeMaintenance(release: boolean) {
         </div>
       </article>
     </template>
-    <AppAlert v-else-if="error" type="error" :message="error" />
+    <div v-else-if="error" class="panel error-recovery-panel">
+      <AppAlert type="error" :message="error" />
+      <button class="button primary" type="button" @click="refreshAll(String(route.params.id))">Retry</button>
+    </div>
   </div>
 </template>

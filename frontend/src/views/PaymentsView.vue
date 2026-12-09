@@ -7,8 +7,9 @@ import type { Member, MemberStatement } from '../types/member'
 import LoadingState from '../components/common/LoadingState.vue'
 import EmptyState from '../components/common/EmptyState.vue'
 import AppAlert from '../components/common/AppAlert.vue'
-import { rupeesToPaise, formatCurrency } from '../utils/currency'
+import { rupeesToPaise, paiseToRupees, formatCurrency } from '../utils/currency'
 import { formatDateTime } from '../utils/date'
+import { formatStatus } from '../utils/status'
 
 const members = ref<Member[]>([])
 const statement = ref<MemberStatement | null>(null)
@@ -16,12 +17,14 @@ const memberId = ref('')
 const amount = ref('')
 const note = ref('')
 const membersLoading = ref(false)
+const membersError = ref('')
 const statementLoading = ref(false)
 const statementError = ref('')
 const submitting = ref(false)
 const error = ref('')
 const success = ref('')
 let statementRequest = 0
+let membersRequest = 0
 
 const statementLoaded = computed(() =>
   !statementLoading.value &&
@@ -29,18 +32,23 @@ const statementLoaded = computed(() =>
   statement.value?.member.id === memberId.value,
 )
 
-onMounted(async () => {
+async function loadMembersList() {
+  const request = ++membersRequest
   membersLoading.value = true
+  membersError.value = ''
   try {
-    members.value = await listMembers({ limit: 100, offset: 0 })
+    const result = await listMembers({ limit: 100, offset: 0 })
+    if (request === membersRequest) members.value = result
   } catch (caught) {
-    error.value = caught instanceof ApiError ? caught.message : 'Unable to load members.'
+    if (request === membersRequest) {
+      membersError.value = caught instanceof ApiError ? caught.message : 'Unable to load members.'
+    }
   } finally {
-    membersLoading.value = false
+    if (request === membersRequest) membersLoading.value = false
   }
-})
+}
 
-watch(memberId, async (id) => {
+async function loadStatement(id: string) {
   const request = ++statementRequest
   statement.value = null
   statementError.value = ''
@@ -61,7 +69,16 @@ watch(memberId, async (id) => {
   } finally {
     if (request === statementRequest) statementLoading.value = false
   }
-})
+}
+
+onMounted(loadMembersList)
+watch(memberId, (id) => { void loadStatement(id) })
+
+function fillFullBalance() {
+  if (!statement.value || statement.value.member.fee_balance_paise <= 0) return
+  const fullAmount = paiseToRupees(statement.value.member.fee_balance_paise)
+  if (fullAmount !== null) amount.value = fullAmount
+}
 
 async function submitPayment() {
   if (submitting.value) return
@@ -109,6 +126,9 @@ async function submitPayment() {
     const refreshedStatement = await getMemberStatement(selectedMemberId)
     if (request === statementRequest && memberId.value === selectedMemberId) {
       statement.value = refreshedStatement
+      members.value = members.value.map((entry) =>
+        entry.id === refreshedStatement.member.id ? refreshedStatement.member : entry,
+      )
     }
   } catch (caught) {
     if (request === statementRequest && memberId.value === selectedMemberId) {
@@ -124,7 +144,16 @@ async function submitPayment() {
 
 <template>
   <div class="page">
-    <div class="page-heading"><div><p class="eyebrow">Accounts</p><h1>Payments</h1></div></div>
+    <div class="page-heading">
+      <div><p class="eyebrow">Accounts</p><h1>Payments</h1></div>
+      <button class="button" type="button" :disabled="membersLoading || submitting" @click="loadMembersList">
+        {{ membersLoading ? 'Refreshing...' : 'Refresh' }}
+      </button>
+    </div>
+    <div v-if="membersError" class="alert-row">
+      <AppAlert type="error" :message="membersError" />
+      <button class="button small" type="button" :disabled="membersLoading" @click="loadMembersList">Retry</button>
+    </div>
     <AppAlert v-if="error" type="error" :message="error" />
     <AppAlert v-if="success" type="success" :message="success" />
     <div class="panel">
@@ -132,21 +161,47 @@ async function submitPayment() {
         <label>Member
           <select v-model="memberId" required :disabled="membersLoading || submitting">
             <option value="">Select member</option>
-            <option v-for="member in members" :key="member.id" :value="member.id">{{ member.name }}</option>
+            <option v-for="member in members" :key="member.id" :value="member.id">
+              {{ member.name }} ({{ formatStatus(member.status) }})
+            </option>
           </select>
         </label>
         <LoadingState v-if="statementLoading" label="Loading selected member balance..." />
-        <AppAlert v-else-if="memberId && statementError" type="error" :message="`Unable to load member balance: ${statementError}`" />
-        <div v-else-if="statementLoaded && statement" class="balance-line">
-          <span>Outstanding balance</span>
-          <strong>{{ formatCurrency(statement.member.fee_balance_paise) }}</strong>
+        <div v-else-if="memberId && statementError" class="alert-row">
+          <AppAlert type="error" :message="`Unable to load member balance: ${statementError}`" />
+          <button class="button small" type="button" @click="loadStatement(memberId)">Retry</button>
         </div>
+        <div v-else-if="statementLoaded && statement" class="balance-line">
+          <div>
+            <span>Outstanding balance</span>
+            <div class="row-actions balance-meta">
+              <span class="status" :class="statement.member.status.toLowerCase()">{{ formatStatus(statement.member.status) }}</span>
+              <RouterLink class="inline-action-link" :to="`/members/${statement.member.id}`">View statement</RouterLink>
+            </div>
+          </div>
+          <div class="row-actions">
+            <strong>{{ formatCurrency(statement.member.fee_balance_paise) }}</strong>
+            <button
+              v-if="statement.member.fee_balance_paise > 0"
+              class="button small"
+              type="button"
+              :disabled="submitting"
+              @click="fillFullBalance"
+            >
+              Fill full balance
+            </button>
+          </div>
+        </div>
+        <p v-if="statementLoaded && statement && statement.member.fee_balance_paise === 0" class="data-note">
+          This member currently has no outstanding balance to settle.
+        </p>
         <label>Amount (₹)<input v-model="amount" inputmode="decimal" placeholder="0.00" required /></label>
         <label>Note (optional)<input v-model="note" /></label>
         <button class="button primary" type="submit" :disabled="submitting || !statementLoaded">
           {{ submitting ? 'Recording payment...' : 'Record payment' }}
         </button>
       </form>
+      <p class="data-note">Member list reflects the first 100 member records returned by the API.</p>
     </div>
     <article v-if="statementLoaded && statement" class="panel section-panel">
       <h2>Payment history</h2>

@@ -1,0 +1,67 @@
+============================= test session starts =============================
+platform win32 -- Python 3.12.12, pytest-9.2.0, pluggy-1.7.0
+rootdir: C:\Users\tejas\Desktop\Equipment-Rental-Desk
+configfile: pyproject.toml
+testpaths: backend/tests
+plugins: anyio-4.16.0, cov-7.1.0
+collected 119 items
+
+backend\tests\api\test_api.py .........................                  [ 21%]
+backend\tests\integration\test_concurrency.py ..............             [ 32%]
+backend\tests\integration\test_constraints.py ...............            [ 45%]
+backend\tests\seed\test_seed.py ...                                      [ 47%]
+backend\tests\services\test_account_operations.py .........              [ 55%]
+backend\tests\services\test_api_service_support.py ....                  [ 58%]
+backend\tests\services\test_maintenance.py ....                          [ 62%]
+backend\tests\services\test_rentals.py ..............                    [ 73%]
+backend\tests\unit\test_domain_policies.py ........................      [ 94%]
+backend\tests\unit\test_models.py .......                                [100%]
+
+============================== warnings summary ===============================
+.venv\Lib\site-packages\fastapi\testclient.py:1
+  C:\Users\tejas\Desktop\Equipment-Rental-Desk\.venv\Lib\site-packages\fastapi\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=============================== tests coverage ================================
+______________ coverage: platform win32, python 3.12.12-final-0 _______________
+
+Name                                  Stmts   Miss Branch BrPart  Cover   Missing
+---------------------------------------------------------------------------------
+backend\app\__init__.py                   0      0      0      0   100%
+backend\app\api\__init__.py               0      0      0      0   100%
+backend\app\api\dependencies.py          42      1      4      0    98%   36
+backend\app\api\errors.py                41      1     10      1    96%   59
+backend\app\api\routers\__init__.py       0      0      0      0   100%
+backend\app\api\routers\items.py         32      0      0      0   100%
+backend\app\api\routers\loans.py         16      0      0      0   100%
+backend\app\api\routers\members.py       29      0      0      0   100%
+backend\app\api\routers\payments.py      10      0      0      0   100%
+backend\app\api\schemas.py               98      2      8      2    96%   82, 85
+backend\app\core\__init__.py              0      0      0      0   100%
+backend\app\core\config.py               32      1     10      1    95%   26
+backend\app\core\logging.py              24      0      8      0   100%
+backend\app\db\__init__.py                0      0      0      0   100%
+backend\app\db\base.py                    5      0      0      0   100%
+backend\app\db\seed.py                   36      1     16      1    96%   351
+backend\app\db\session.py                 6      0      0      0   100%
+backend\app\domain\__init__.py            3      0      0      0   100%
+backend\app\domain\clock.py               8      0      0      0   100%
+backend\app\domain\errors.py             37      0      0      0   100%
+backend\app\domain\policies.py           63      1     22      0    99%   123
+backend\app\main.py                      55      1      6      1    97%   28
+backend\app\models\__init__.py            6      0      0      0   100%
+backend\app\models\enums.py              15      0      0      0   100%
+backend\app\models\item.py               17      0      0      0   100%
+backend\app\models\loan.py               20      0      0      0   100%
+backend\app\models\member.py             17      0      0      0   100%
+backend\app\models\payment.py            14      0      0      0   100%
+backend\app\services\__init__.py          5      0      0      0   100%
+backend\app\services\_shared.py          50      9     14      1    78%   46, 99-102, 106-109
+backend\app\services\maintenance.py      50      2     12      2    94%   47, 51
+backend\app\services\members.py          83      1      8      1    98%   112
+backend\app\services\payments.py         28      0      4      0   100%
+backend\app\services\rentals.py         246     17     80     14    89%   139->145, 142, 211, 235->248, 237, 239, 244-245, 249-251, 289-297, 322, 368, 409, 426, 461, 469
+---------------------------------------------------------------------------------
+TOTAL                                  1088     37    202     24    95%
+======================= 119 passed, 1 warning in 9.79s ========================
