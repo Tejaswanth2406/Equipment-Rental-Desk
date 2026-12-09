@@ -8,8 +8,7 @@
 
 ## 2. Live links
 
-- **Current Vercel production domain:** https://equipment-rentaldesk.vercel.app (currently returns HTTP 500; see deployment status below)
-- **Previous UI URL:** https://equipment-rental-desk-alpha.vercel.app
+- **UI URL:** https://equipmentrentaldesk.vercel.app/
 - **API docs URL (Swagger UI):** https://equipment-rental-api-tkt1.onrender.com/docs
 - **Health check URL:** https://equipment-rental-api-tkt1.onrender.com/health
 - **Authentication:** Not implemented (demonstration API with fictional seeded data; no login credentials required).
