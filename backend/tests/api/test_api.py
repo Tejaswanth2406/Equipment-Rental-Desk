@@ -647,6 +647,7 @@ def test_test_clock_header_is_rejected_in_production(client) -> None:
 
 def test_settings_fail_closed_and_cors_allow_only_configured_origins(monkeypatch) -> None:
     monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.delenv("ENVIRONMENT", raising=False)
     with pytest.raises(ValidationError, match="database_url"):
         Settings(_env_file=None)
 
