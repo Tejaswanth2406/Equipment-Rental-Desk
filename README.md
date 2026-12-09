@@ -8,7 +8,8 @@
 
 ## 2. Live links
 
-- **UI URL:** https://equipment-rental-desk-alpha.vercel.app
+- **Current Vercel production domain:** https://equipment-rentaldesk.vercel.app (currently returns HTTP 500; see deployment status below)
+- **Previous UI URL:** https://equipment-rental-desk-alpha.vercel.app
 - **API docs URL (Swagger UI):** https://equipment-rental-api-tkt1.onrender.com/docs
 - **Health check URL:** https://equipment-rental-api-tkt1.onrender.com/health
 - **Authentication:** Not implemented (demonstration API with fictional seeded data; no login credentials required).
@@ -149,9 +150,9 @@ Open `http://localhost:5173`.
 
 ## 5a. Deployment
 
-The repository includes deployment artifacts for **Neon** (PostgreSQL), **Render** (`render.yaml`, `backend/Dockerfile`), and **Vercel** (`frontend/vercel.json`), plus CI (`.github/workflows/ci.yml`) and `scripts/migrate_and_seed.py`. M5 deployment configuration is committed (`af10f79`, `d317008`), and the Render backend and Neon PostgreSQL database are live, migrated, and seeded. M6 frontend and documentation changes are committed on `main` as `d8eb8e5`.
+The repository includes deployment artifacts for **Neon** (PostgreSQL), **Render** (`render.yaml`, `backend/Dockerfile`), and **Vercel** (`vercel.json`, `frontend/vercel.json`), plus CI (`.github/workflows/ci.yml`) and `scripts/migrate_and_seed.py`. M5 deployment configuration is committed (`af10f79`, `d317008`), and the Render backend and Neon PostgreSQL database are live, migrated, and seeded. M6 frontend and documentation changes are committed on `main` as `d8eb8e5`.
 
-**Vercel deployment status (checked 2026-12-09):** The UI is live at `https://equipment-rental-desk-alpha.vercel.app`. Its HTML references `/assets/index-DZucMeVN.css` and `/assets/index-kON8bHV5.js`, matching the current local production build from the frontend source at `d8eb8e5`. The Render API health endpoint and items endpoint both returned HTTP 200 during verification, and an API CORS preflight allowed the Vercel origin. The exact Vercel deployment commit and dashboard settings were not independently verified.
+**Vercel deployment status (checked 2026-12-09):** The current production domain `https://equipment-rentaldesk.vercel.app` returns HTTP 500 with `FUNCTION_INVOCATION_FAILED`. The supplied deployment URL is protected and redirects to Vercel login, so its build/runtime logs and project settings could not be inspected. The previous `https://equipment-rental-desk-alpha.vercel.app` URL still returns HTTP 200 and serves an older static build. The repository root contains a Python `pyproject.toml`; a root-level `vercel.json` explicitly builds `frontend/` as static output so Vercel does not auto-detect a Python function when the project root is `.`. Treat the issue as resolved only after Vercel deploys the new commit and the production domain returns HTTP 200. A Render API CORS preflight returned HTTP 400 for the current domain and HTTP 200 for the previous domain; update Render's `CORS_ORIGINS` before using the new domain.
 
 ### Step-by-step hosted deployment
 
@@ -161,7 +162,7 @@ The repository includes deployment artifacts for **Neon** (PostgreSQL), **Render
    - Connect the GitHub repository to Render (`equipment-rental-api`). `render.yaml` specifies `runtime: docker`, `plan: free`, `region: singapore`, `dockerfilePath: ./backend/Dockerfile`, `dockerContext: .`, and `healthCheckPath: /health`.
    - Manual environment variables in the Render dashboard (`sync: false` in `render.yaml`):
      - `DATABASE_URL`: your Neon PostgreSQL connection string (stored as a secret in Render, never in Git).
-     - `CORS_ORIGINS`: `["https://equipment-rental-desk-alpha.vercel.app"]`.
+     - `CORS_ORIGINS`: `["https://equipment-rentaldesk.vercel.app","https://equipment-rental-desk-alpha.vercel.app"]` (keep both while the previous UI URL remains in use).
    - On startup, `backend/Dockerfile` runs `alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}` so pending migrations apply before serving traffic.
 3. **Seed hosted database (one-time or re-seed):**
    - Run the migrate-and-seed script locally pointing `DATABASE_URL` at Neon (or from Render Shell):
@@ -171,12 +172,12 @@ The repository includes deployment artifacts for **Neon** (PostgreSQL), **Render
      Remove-Item Env:DATABASE_URL
      ```
    - `seed_database()` is idempotent (`insert-if-missing` by deterministic UUIDs) and preserves existing modified records.
-4. **Frontend (Vercel — `frontend/` + `frontend/vercel.json`):**
-   - Import the repository in Vercel with **Root Directory** `frontend`. `frontend/vercel.json` explicitly selects Vite, installs from the lockfile with `npm ci`, builds with `npm run build`, and publishes `dist` as static output; it also rewrites routes to `/index.html` for Vue Router history mode.
-   - Do not configure this project as a Python/serverless function. The frontend is a static Vite build and has no Vercel runtime functions.
+4. **Frontend (Vercel — repository root + `vercel.json`):**
+   - Set Vercel **Root Directory** to the repository root (`.`). The root `vercel.json` explicitly selects Vite, installs the frontend lockfile with `npm ci --prefix frontend`, builds it with `npm --prefix frontend run build`, and publishes `frontend/dist` as static output; it also rewrites routes to `/index.html` for Vue Router history mode.
+   - This monorepo root contains a Python `pyproject.toml`; the root Vercel config is essential to prevent Python auto-detection. Do not configure this project as a Python/serverless function: the frontend is a static Vite build and has no Vercel runtime functions. If using `frontend` as Root Directory instead, Vercel uses `frontend/vercel.json`.
    - Manual environment variable in Vercel Project Settings: `VITE_API_BASE_URL=https://equipment-rental-api-tkt1.onrender.com/api/v1` (note: `.env.*` files such as `frontend/.env.production` are gitignored, so Vercel must define this variable in its dashboard so Vite embeds the Render URL at build time).
-   - Ensure Render's `CORS_ORIGINS` includes `https://equipment-rental-desk-alpha.vercel.app`.
-   - Before redeploying, verify in Vercel that the connected repository is `Tejaswanth2406/Equipment-Rental-Desk`, the production branch is `main`, and the root/build/output settings above match. These are dashboard settings and cannot be confirmed from this repository.
+   - Ensure Render's `CORS_ORIGINS` includes `https://equipment-rentaldesk.vercel.app` (and the previous alpha origin only if it is still used).
+   - Before redeploying, verify in Vercel that the connected repository is `Tejaswanth2406/Equipment-Rental-Desk`, the production branch is `main`, and Root Directory is `.`. These are dashboard settings and cannot be confirmed from this repository.
 
 ### Redeploying & re-seeding after code changes
 

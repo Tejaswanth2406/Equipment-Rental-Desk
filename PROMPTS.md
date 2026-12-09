@@ -103,3 +103,26 @@ This file summarizes AI assistance used during development. The author implement
 - **Prompt summary:** Add a staff payment-section workflow for adding money to a member wallet and using that balance for fee payments. Extend balances beyond ₹2,000, test locally, and update the project documentation.
 - **Output used, edited, or rejected:** Implemented wallet top-ups and wallet-funded fee payments with typed transaction records, atomic balance updates, and frontend workflows. Restored the rental-eligibility threshold to the Problem 1 requirement of ₹100 while keeping wallet top-ups above ₹2,000. This is post-M6 work, not an M6 milestone deliverable. The existing app has no authentication or role-based authorization, so the staff workflow is not an authenticated admin-only control.
 - **Verification performed:** Backend rental-policy tests, frontend tests, frontend production build, and repository diff checks were run before publication.
+
+## Post-M6 — Vercel Static Deployment Configuration (2026-12-09)
+
+### 12. Explicit Vite Static Build Settings
+- **Tool:** Copilot SDK in VS Code
+- **Purpose:** Reduce Vercel build auto-detection ambiguity for the Vue/Vite frontend after a reported `FUNCTION_INVOCATION_FAILED` deployment page.
+- **Prompt summary:** Diagnose and fix the Vercel deployment issue using repository evidence, make the frontend deployment explicitly static, document the required Vercel project root, and verify the frontend build and tests.
+- **Output used, edited, or rejected:** Updated `frontend/vercel.json` to explicitly select Vite, install with `npm ci`, build with `npm run build`, and publish `dist`; updated `README.md` to require Vercel Root Directory `frontend` and clarify that the app has no serverless functions. The configuration and documentation changes were committed and pushed in `3afa992`; no Vercel dashboard changes or deployment verification were made.
+- **Verification performed:** `npm run build` succeeded, all 49 frontend tests passed, the Vercel JSON parsed successfully, and the changed-file whitespace check passed. The production URL returned HTTP 200 during investigation; dashboard settings and the failed deployment's runtime logs remain unverified.
+
+### 13. Root-Level Vercel Configuration and CORS Diagnosis
+- **Tool:** Copilot SDK in VS Code
+- **Purpose:** Diagnose the new production domain's `FUNCTION_INVOCATION_FAILED` and its frontend-to-API CORS issue.
+- **Prompt summary:** Inspect the supplied Vercel deployment and domain, identify why the deployed app is failing, and make the repository's deployment setup work when Vercel uses the repository root.
+- **Output used, edited, or rejected:** Added a root `vercel.json` that explicitly builds `frontend/` and publishes its static `dist` output, preventing root-level Python auto-detection; updated `README.md` with the current Vercel domain and the required Render CORS origin. No Vercel or Render dashboard settings were changed.
+- **Verification performed:** Root-level frontend build succeeded and all 49 frontend tests passed; the root Vercel config parsed as JSON and changed-file whitespace checks passed. The current domain returned HTTP 500 with `FUNCTION_INVOCATION_FAILED`; its deployment URL redirects to Vercel login. Render CORS preflight returned HTTP 400 for the new domain and HTTP 200 for the previous alpha domain.
+
+### 14. Docker Compose Frontend and Backend Connectivity Check
+- **Tool:** Copilot SDK in VS Code
+- **Purpose:** Verify that the Docker Compose frontend is correctly configured to call the backend and that the local services are healthy.
+- **Prompt summary:** Check the frontend/backend connection with Docker, including service health, API URL configuration, API reachability, and CORS.
+- **Output used, edited, or rejected:** Inspected Compose and container configuration and verified the running stack. No Docker or application configuration changes were needed.
+- **Verification performed:** `docker compose config --quiet` passed; the database, backend, and frontend containers were healthy. The Docker UI at `http://127.0.0.1:8080` rendered live dashboard data; its bundle uses `http://127.0.0.1:8000/api/v1`; backend health and items endpoints returned HTTP 200; CORS preflight for `http://localhost:8080` returned HTTP 200 with the expected allow-origin.
